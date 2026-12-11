@@ -17,8 +17,9 @@ import { SectionLoveStory } from './components/SectionLoveStory';
 import { SectionWeddingGift } from './components/SectionWeddingGift';
 import { SectionWishesRsvp } from './components/SectionWishesRsvp';
 import { SectionClosingThankYou } from './components/SectionClosingThankYou';
+import { hideAdminPageFromSearchEngines, isSecretAdminPath } from './adminRoute';
 
-// The admin panel is only downloaded when someone opens /admin, so guests get a much
+// The admin panel is only downloaded on the secret admin address, so guests get a much
 // smaller, faster first load (especially on weak mobile signal).
 const AdminDashboard = lazy(() =>
   import('./components/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
@@ -32,10 +33,6 @@ function AdminLoadingScreen() {
   );
 }
 
-function checkIsAdminPath(pathname: string): boolean {
-  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
-  return normalized === '/admin' || normalized === '/akram-anni/admin';
-}
 
 function clearLegacyAdminPinStorage(): void {
   if (typeof window === 'undefined') return;
@@ -217,7 +214,7 @@ function TopScrollProgressRibbon() {
   );
 }
 
-function RoyalBugisInvitationExperience({ onOpenAdmin }: { onOpenAdmin: () => void }) {
+function RoyalBugisInvitationExperience() {
   const { config } = useWeddingConfig();
   const guestName = useMemo(() => parseGuestNameFromUrl(), []);
 
@@ -411,7 +408,7 @@ function RoyalBugisInvitationExperience({ onOpenAdmin }: { onOpenAdmin: () => vo
 
           {/* Section 10: Closing / Thank You Portrait & Subtle Footer Credit */}
           <div className="below-fold-section">
-            <SectionClosingThankYou config={config} onOpenAdmin={onOpenAdmin} />
+            <SectionClosingThankYou config={config} />
           </div>
         </div>
       </main>
@@ -445,16 +442,13 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const isAdminRoute = checkIsAdminPath(pathname);
+  // Only the secret address opens the admin page (see src/adminRoute.ts).
+  const isAdminRoute = isSecretAdminPath(pathname);
 
-  const handleOpenAdmin = useCallback(() => {
-    const targetPath = pathname.toLowerCase().startsWith('/akram-anni')
-      ? '/akram-anni/admin'
-      : '/admin';
-    window.history.pushState({}, '', targetPath);
-    setPathname(targetPath);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [pathname]);
+  useEffect(() => {
+    if (!isAdminRoute) return;
+    return hideAdminPageFromSearchEngines();
+  }, [isAdminRoute]);
 
   const handleViewWebsite = useCallback(() => {
     const targetPath = pathname.toLowerCase().startsWith('/akram-anni')
@@ -472,7 +466,7 @@ export default function App() {
           <AdminDashboard onViewWebsite={handleViewWebsite} />
         </Suspense>
       ) : (
-        <RoyalBugisInvitationExperience onOpenAdmin={handleOpenAdmin} />
+        <RoyalBugisInvitationExperience />
       )}
     </WeddingConfigProvider>
   );

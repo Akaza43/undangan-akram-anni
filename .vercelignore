@@ -1,0 +1,6 @@
+# Files Vercel does not need to receive when uploading the project
+.aistudio
+node_modules
+dist
+.claude
+*.log

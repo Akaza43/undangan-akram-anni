@@ -7,7 +7,7 @@ Website undangan pernikahan adat Bugis (React + Vite), siap di-upload ke **Verce
 | Halaman | Alamat |
 | --- | --- |
 | Undangan untuk tamu | `https://ALAMAT-ANDA.vercel.app/?to=Nama%20Tamu` |
-| Panel admin | `https://ALAMAT-ANDA.vercel.app/admin` (PIN admin, lihat “Mengamankan Admin”) |
+| Panel admin | Alamat rahasia — disimpan pemilik undangan, **sengaja tidak ditulis di sini** (wajib PIN) |
 
 ## Menjalankan di komputer sendiri (opsional)
 
@@ -47,7 +47,8 @@ bisa diintip. Lakukan langkah ini sekali di <https://console.firebase.google.com
 Firebase **Storage tidak dipakai** (butuh paket berbayar Blaze). Upload foto & video dari admin
 memakai Vercel Blob yang gratis — lihat bagian berikut.
 
-Setelah itu, buka `/admin`, masukkan PIN baru, lalu tekan **Buka**.
+Setelah itu, buka alamat admin rahasia Anda, masukkan PIN baru, lalu tekan **Buka**.
+(Alamat lama `/admin` sudah tidak dipakai. Cara mengganti alamat rahasia ada di `src/adminRoute.ts`.)
 
 **Lupa PIN atau ingin menggantinya?** Buka **Authentication → Users**, klik titik tiga di
 baris akun admin → **Delete account**, lalu buat ulang seperti langkah 2 dengan PIN baru.

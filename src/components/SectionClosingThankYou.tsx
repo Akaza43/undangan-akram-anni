@@ -5,13 +5,9 @@ import { LuxuryReveal } from './LuxuryReveal';
 
 interface SectionClosingThankYouProps {
   config: WeddingData;
-  onOpenAdmin: () => void;
 }
 
-export function SectionClosingThankYou({
-  config,
-  onOpenAdmin,
-}: SectionClosingThankYouProps) {
+export function SectionClosingThankYou({ config }: SectionClosingThankYouProps) {
   const configuredPhoto =
     config.closingPhoto ||
     config.coverPhotoUrl ||
@@ -149,7 +145,7 @@ export function SectionClosingThankYou({
         </div>
       </div>
 
-      {/* Subtle Footer Credit + Discreet Preserved Admin Trigger */}
+      {/* Subtle Footer Credit */}
       <div
         className="border-t bg-[var(--theme-bg-deep)] px-6 py-5 text-center space-y-1.5 pb-16"
         style={{ borderColor: 'rgba(var(--theme-accent-1-rgb), 0.28)' }}
@@ -161,15 +157,6 @@ export function SectionClosingThankYou({
         )}
         <div className="flex items-center justify-center gap-2 text-[11.5px] text-[var(--theme-text-muted)] opacity-80">
           <span>{config.closing.footerText || 'special from kewa the gang'}</span>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            style={{ textDecorationColor: 'rgba(var(--theme-accent-1-rgb), 0.5)' }}
-            className="text-[var(--theme-accent-2)] hover:brightness-115 underline underline-offset-2 transition-colors cursor-pointer py-1 px-1"
-          >
-            Panel Admin
-          </button>
         </div>
       </div>
     </footer>

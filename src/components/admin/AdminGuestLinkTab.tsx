@@ -86,18 +86,28 @@ function getSpeechRecognitionConstructor(): (new () => BrowserSpeechRecognition)
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+// Guest links only ever point at the invitation itself: the website address plus
+// "/" (or "/akram-anni/"). Any other path — such as the secret admin address — is
+// dropped, so guests can never receive a way into the admin page.
+function toGuestInvitationBase(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl.trim());
+    const keepsPrefix = url.pathname.toLowerCase().startsWith('/akram-anni');
+    return `${url.origin}${keepsPrefix ? '/akram-anni/' : '/'}`;
+  } catch {
+    return getDefaultBaseUrl();
+  }
+}
+
 function getDefaultBaseUrl(): string {
   if (typeof window === 'undefined') return 'https://undangan.vercel.app/';
-  const cleanPath = window.location.pathname
-    .replace(/\/akram-anni\/admin\/?$/i, '/akram-anni/')
-    .replace(/\/admin\/?$/i, '/');
-  return `${window.location.origin}${cleanPath || '/'}`;
+  const keepsPrefix = window.location.pathname.toLowerCase().startsWith('/akram-anni');
+  return `${window.location.origin}${keepsPrefix ? '/akram-anni/' : '/'}`;
 }
 
 function buildInvitationLink(baseUrl: string, recipientName: string): string {
-  const cleanBase = baseUrl.trim().replace(/\?+$/, '') || getDefaultBaseUrl();
-  const separator = cleanBase.includes('?') ? '&' : '?';
-  return `${cleanBase}${separator}to=${encodeURIComponent(recipientName.trim() || 'Tamu Undangan')}`;
+  const cleanBase = toGuestInvitationBase(baseUrl || getDefaultBaseUrl());
+  return `${cleanBase}?to=${encodeURIComponent(recipientName.trim() || 'Tamu Undangan')}`;
 }
 
 const EXACT_PERSONAL_TEMPLATE = [
@@ -280,7 +290,7 @@ export function AdminGuestLinkTab({ draft, onChange, onNotify }: AdminGuestLinkT
 
   const baseUrl = useMemo(() => {
     const configured = draft.waTemplates?.baseUrl?.trim();
-    return configured && configured.length > 0 ? configured : getDefaultBaseUrl();
+    return configured && configured.length > 0 ? toGuestInvitationBase(configured) : getDefaultBaseUrl();
   }, [draft.waTemplates?.baseUrl]);
 
   // Build exact personal WhatsApp message & wa.me link
@@ -871,7 +881,7 @@ export function AdminGuestLinkTab({ draft, onChange, onNotify }: AdminGuestLinkT
             </label>
             <input
               type="url"
-              value={baseUrl}
+              value={draft.waTemplates?.baseUrl ?? baseUrl}
               onChange={(e) =>
                 onChange((prev) => ({
                   ...prev,
