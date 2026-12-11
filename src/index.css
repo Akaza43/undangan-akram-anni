@@ -1,0 +1,534 @@
+@import "tailwindcss";
+
+@theme {
+  /* Royal Bugis Typography */
+  --font-script: "Great Vibes", cursive;
+  --font-accent: "Great Vibes", cursive;
+  --font-serif: "Cormorant Garamond", "Cinzel", Georgia, "Times New Roman", serif;
+  --font-display: "Cinzel", "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+:root {
+  /* Global Luxury Gradient Theme Custom Properties (Default: Royal Maroon & Gold) */
+  --theme-bg-deep: #240408;
+  --theme-bg-mid: #3B0A11;
+  --theme-bg-light: #5C111E;
+  --theme-gradient-angle: 135deg;
+  --theme-accent-1: #D4AF37;
+  --theme-accent-2: #F7DC94;
+  --theme-surface-card: #FFFDF8;
+  --theme-surface-text: #2D0A10;
+  --theme-text-light: #FFF8EE;
+  --theme-text-muted: #F3DEC2;
+
+  /* RGB triplets for translucent overlays, scrims & borders on all mobile browsers */
+  --theme-bg-deep-rgb: 36, 4, 8;
+  --theme-bg-mid-rgb: 59, 10, 17;
+  --theme-bg-light-rgb: 92, 17, 30;
+  --theme-accent-1-rgb: 212, 175, 55;
+  --theme-accent-2-rgb: 247, 220, 148;
+  --theme-surface-card-rgb: 255, 253, 248;
+  --theme-surface-text-rgb: 45, 10, 16;
+  --theme-text-light-rgb: 255, 248, 238;
+
+  /* Precomposed Luxury Gradients */
+  --theme-bg-gradient: linear-gradient(135deg, #240408 0%, #3B0A11 52%, #5C111E 100%);
+  --theme-accent-gradient: linear-gradient(135deg, #D4AF37 0%, #F7DC94 50%, #D4AF37 100%);
+  --theme-cta-gradient: linear-gradient(135deg, #5C111E 0%, #3B0A11 52%, #240408 100%);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100dvh;
+    height: auto !important;
+    overflow-x: clip;
+    overflow-y: auto !important;
+    touch-action: pan-x pan-y pinch-zoom !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    background-color: var(--theme-bg-deep);
+    color: var(--theme-text-light);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Keep inputs, textareas, selects, and Admin Panel freely selectable */
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  ::selection {
+    background-color: var(--theme-accent-1);
+    color: var(--theme-bg-deep);
+  }
+}
+
+/* Anti-Copy / Anti-Selection Protection on Guest Invitation View (Never blocks touch scroll!) */
+.guest-protected {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.guest-protected img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.admin-selectable,
+.admin-selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Rendering Optimization for Lower Scrollable Sections.
+   `auto` makes the browser remember each section's real height after it has been shown once,
+   so the page never shrinks/jumps when a section scrolls back off-screen. */
+.below-fold-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1100px;
+}
+
+/* Undistorted Bugis tenun frame (9-slice border-image).
+   The ornate corners keep their true proportions on every screen size; only the plain
+   middle of each side repeats/stretches, so the frame never looks squashed ("gepeng"). */
+.bugis-tenun-host {
+  container-type: inline-size;
+}
+
+.bugis-tenun-frame {
+  border-style: solid;
+  border-width: 0;
+  border-color: transparent;
+  border-image-source: url("/bg-tenun.jpg");
+  border-image-slice: 300 fill;
+  border-image-width: 125px;
+  /* = one third of the section's full width. 100cqw is the host's content width, which is
+     the full width minus .bugis-tenun-safe-padding on both sides (2 × (12.8% + 0.8rem)). */
+  border-image-width: calc((100cqw + 1.6rem) / 2.232);
+  border-image-repeat: stretch round;
+}
+
+/* Keeps text safely inside the gold tenun band on every phone width */
+.bugis-tenun-safe-padding {
+  padding-left: calc(12.8% + 0.8rem);
+  padding-right: calc(12.8% + 0.8rem);
+  padding-top: 6.5rem;
+  padding-bottom: 6.5rem;
+}
+
+/* Subtle Theme-Accent Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--theme-bg-deep);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--theme-accent-1-rgb), 0.48);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--theme-accent-2-rgb), 0.85);
+}
+
+/* Global Luxury Metallic Utility Helpers */
+.bugis-gold-text {
+  background: var(--theme-accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bugis-ivory-panel {
+  background-color: rgba(var(--theme-surface-card-rgb), 0.96);
+  border: 1px solid rgba(var(--theme-accent-1-rgb), 0.65);
+  color: var(--theme-surface-text);
+}
+
+/* Theme-Aware Repeating Bugis Tenun Weave Pattern for Tall Multi-Card Sections */
+.bugis-tenun-weave {
+  background-color: var(--theme-bg-mid);
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(var(--theme-accent-1-rgb), 0.055) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.055) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(var(--theme-accent-1-rgb), 0.055) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.055) 1px,
+      transparent 1px,
+      transparent 14px
+    ),
+    var(--theme-bg-gradient);
+}
+
+/* Embossed Royal Silk & Sulapa Eppa Filigree Card Surface for Event & Gift Cards */
+.bugis-luxury-card-surface {
+  background-color: var(--theme-surface-card);
+  background-image:
+    radial-gradient(
+      ellipse 90% 55% at 50% 0%,
+      rgba(var(--theme-accent-2-rgb), 0.24) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 75% 45% at 50% 100%,
+      rgba(var(--theme-accent-1-rgb), 0.14) 0%,
+      transparent 72%
+    ),
+    repeating-linear-gradient(
+      60deg,
+      rgba(var(--theme-accent-1-rgb), 0.055) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.055) 1px,
+      transparent 1px,
+      transparent 18px
+    ),
+    repeating-linear-gradient(
+      -60deg,
+      rgba(var(--theme-accent-1-rgb), 0.055) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.055) 1px,
+      transparent 1px,
+      transparent 18px
+    );
+  box-shadow:
+    0 18px 40px rgba(var(--theme-bg-deep-rgb), 0.34),
+    inset 0 0 28px rgba(var(--theme-accent-1-rgb), 0.11);
+}
+
+/* Royal Silk Brocade Lattice Veil for Our Gallery Section */
+.bugis-gallery-brocade {
+  background-image:
+    radial-gradient(
+      circle at 12% 10%,
+      rgba(var(--theme-accent-2-rgb), 0.28) 0%,
+      transparent 45%
+    ),
+    radial-gradient(
+      circle at 88% 88%,
+      rgba(var(--theme-accent-1-rgb), 0.22) 0%,
+      transparent 48%
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgba(var(--theme-accent-1-rgb), 0.07) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.07) 1px,
+      transparent 1px,
+      transparent 20px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(var(--theme-accent-1-rgb), 0.07) 0px,
+      rgba(var(--theme-accent-1-rgb), 0.07) 1px,
+      transparent 1px,
+      transparent 20px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(var(--theme-surface-card-rgb), 0.9) 0%,
+      rgba(var(--theme-surface-card-rgb), 0.82) 50%,
+      rgba(var(--theme-surface-card-rgb), 0.92) 100%
+    );
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* GPU-Composited 60fps Keyframes */
+@keyframes bugisChevronFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(0, 7px, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes bugisGoldSheen {
+  0%, 54% {
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  62% {
+    opacity: 1;
+  }
+  92% {
+    transform: translate3d(250%, 0, 0) skewX(-22deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(250%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bugisPhotoZoomSettle {
+  0% {
+    transform: scale3d(1.13, 1.13, 1) translate3d(0, -1.2%, 0);
+  }
+  100% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bugisSaorajaBreath {
+  0%, 100% {
+    transform: translate3d(-50%, 16%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-50%, 14.5%, 0) scale(1.032);
+  }
+}
+
+@keyframes bugisAmbientFloat {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  75% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(8px, -42px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes bugisHaloBreath {
+  0%, 100% {
+    transform: scale3d(0.96, 0.96, 1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale3d(1.05, 1.05, 1);
+    opacity: 1;
+  }
+}
+
+@keyframes bugisVinylSpin {
+  from {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  to {
+    transform: rotate(360deg) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lightboxBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lightboxImageEnter {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.92, 0.92, 1) translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wishGoldGlowPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(var(--theme-accent-2-rgb), 0.72), 0 10px 24px rgba(0, 0, 0, 0.4);
+    border-color: rgba(var(--theme-accent-2-rgb), 0.95);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(var(--theme-accent-2-rgb), 0.16), 0 14px 32px rgba(var(--theme-accent-1-rgb), 0.3);
+    border-color: rgba(var(--theme-accent-2-rgb), 1);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(var(--theme-accent-2-rgb), 0), 0 8px 20px rgba(0, 0, 0, 0.34);
+    border-color: rgba(var(--theme-accent-1-rgb), 0.45);
+  }
+}
+
+.bugis-vinyl-spin {
+  animation: bugisVinylSpin 7.5s linear infinite;
+  will-change: transform;
+}
+
+.bugis-chevron-float {
+  animation: bugisChevronFloat 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.bugis-photo-zoom-settle {
+  animation: bugisPhotoZoomSettle 2.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.bugis-saoraja-breath {
+  animation: bugisSaorajaBreath 11s ease-in-out infinite;
+}
+
+.bugis-halo-breath {
+  animation: bugisHaloBreath 4.2s ease-in-out infinite;
+}
+
+.bugis-ambient-mote {
+  animation: bugisAmbientFloat 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lightbox-backdrop-in {
+  animation: lightboxBackdropFade 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lightbox-image-in {
+  animation: lightboxImageEnter 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.wish-gold-pulse {
+  animation: wishGoldGlowPulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.bugis-gold-sheen::after,
+.gold-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--theme-accent-2-rgb), 0.36) 50%,
+    transparent 100%
+  );
+  animation: bugisGoldSheen 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+.monogram-gold-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.monogram-gold-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: -10% 0;
+  width: 42%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(var(--theme-accent-2-rgb), 0.38) 50%,
+    transparent 100%
+  );
+  animation: bugisGoldSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes toastBannerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 18px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes pinCardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pinShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-8px, 0, 0);
+  }
+  40% {
+    transform: translate3d(8px, 0, 0);
+  }
+  60% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  80% {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+.toast-banner-in {
+  animation: toastBannerIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pin-card-in {
+  animation: pinCardIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pin-shake {
+  animation: pinShake 340ms ease-in-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  #root {
+    scroll-behavior: auto;
+  }
+
+  .bugis-vinyl-spin,
+  .bugis-chevron-float,
+  .bugis-photo-zoom-settle,
+  .bugis-saoraja-breath,
+  .bugis-halo-breath,
+  .bugis-ambient-mote,
+  .lightbox-backdrop-in,
+  .lightbox-image-in,
+  .wish-gold-pulse,
+  .toast-banner-in,
+  .pin-card-in,
+  .pin-shake,
+  .bugis-gold-sheen::after,
+  .gold-sheen::after,
+  .monogram-gold-shimmer::after {
+    animation: none !important;
+  }
+}
