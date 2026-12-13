@@ -1,1526 +1,652 @@
-import defaultBugisCoupleCover from '../assets/images/bugis_couple_cover_1796903154569.jpg';
-import defaultBugisBridePortrait from '../assets/images/bugis_bride_portrait_1796904089638.jpg';
-import defaultBugisGroomPortrait from '../assets/images/bugis_groom_portrait_1796904095331.jpg';
-import defaultBugisGalleryWide from '../assets/images/bugis_gallery_wide_1796905226282.jpg';
-import defaultBugisGalleryCloseup from '../assets/images/bugis_gallery_closeup_1796905274571.jpg';
-import defaultBugisStoryLamaran from '../assets/images/bugis_story_lamaran_1796905236167.jpg';
-import {
-  DEFAULT_LUXURY_THEME,
-  normalizeThemeConfig,
-  type LuxuryThemeConfig,
-  type LuxuryThemePresetId,
-} from '../utils/luxuryThemeEngine';
+import type { WeddingThemeId } from '../lib/themes';
 
-export interface FallbackAssetPair {
-  primary: string;
-  fallback: string;
-}
+/** Ornamen panggung: WebP transparan siap tampil (tanpa diproses ulang di HP tamu). */
+export const SCENERY_ASSETS = {
+  mountains: '/media/latar-pegunungan.webp',
+  bambooDecoration: '/media/bambu-hiasan.webp',
+  framingTree: '/media/pohon-bingkai.webp',
+  pinkSideFlowers: '/media/bunga-pink-samping.webp',
+  bottomMaroonBush: '/media/semak-marun-bawah.webp',
+  middleRoseBranch: '/media/pohon-tengah-rose.webp',
+  mainFrame: '/media/bingkai-utama.webp',
+  bugisHouse: '/media/rumah-bugis.webp',
+  bugisHouseSoft: '/media/rumah-bugis-lembut.webp',
+  bottomMaroonFlowers: '/media/bunga-bawah-marun.webp',
+  paperTexture: '/media/tekstur-kertas.webp',
+} as const;
+
+export const GENERATED_ASSETS = {
+  akramPortrait: '/media/foto-akram.webp',
+  anniPortrait: '/media/foto-anni.webp',
+  couplePortrait: '/media/foto-pasangan.webp',
+  liveCeremony: '/media/foto-pelaminan.webp',
+  galleryWideCoastal: '/media/foto-dermaga-senja.webp',
+  gallerySeated: '/media/foto-pasangan-duduk.webp',
+  galleryHandsRings: '/media/foto-cincin.webp',
+  loveStoryTwilight: '/media/foto-lampion.webp',
+  rsvpSilhouette: '/media/foto-siluet.webp',
+  footerPhoto: '/media/foto-footer.webp',
+} as const;
+
+export const DEFAULT_MUSIC_SRC = '/media/sukkuru-nasaba-sukku.m4a';
 
 /**
- * Lightweight static media assets served directly from public/ (admin uploads go to Vercel Blob, see src/mediaUpload.ts).
- * Each asset registers its primary filename plus an automatic fallback filename.
+ * Alamat berkas lama yang masih tersimpan di Firestore / cache HP tamu.
+ * Diterjemahkan otomatis ke berkas baru agar tidak ada gambar atau lagu yang 404.
  */
-export const PUBLIC_MEDIA_ASSETS: {
-  introVideo: FallbackAssetPair;
-  bgTenun: FallbackAssetPair;
-  bgSaoraja: FallbackAssetPair;
-} = {
-  // Note: the old fallback files (1000261049_2.mp4, 1000261035.jpg, 1000261036.jpg) never
-  // existed in public/, so every visit wasted a request on them. Fallback = primary now.
-  introVideo: {
-    primary: '/intro-bugis.mp4',
-    fallback: '/intro-bugis.mp4',
-  },
-  bgTenun: {
-    primary: '/bg-tenun.jpg',
-    fallback: '/bg-tenun.jpg',
-  },
-  bgSaoraja: {
-    primary: '/bg-saoraja.jpg',
-    fallback: '/bg-saoraja.jpg',
-  },
-} as const;
+const LEGACY_ASSET_PATHS: Readonly<Record<string, string>> = {
+  '/rumah-bugis.png': SCENERY_ASSETS.bugisHouse,
+  '/assets/aistudio/Misty_mountains_and_pine_forests_13d77467_99d47144.jpg':
+    SCENERY_ASSETS.mountains,
+  '/assets/aistudio/1797089300528_3db64f9f.jpg': GENERATED_ASSETS.footerPhoto,
+  '/assets/aistudio/Abi_Rafdi_-_Sukkuru_Nasaba_Sukku__mp3.pm__376acfba.aac':
+    DEFAULT_MUSIC_SRC,
+  '/src/assets/images/akram_studio_portrait_1796974184722.jpg':
+    GENERATED_ASSETS.akramPortrait,
+  '/src/assets/images/anni_studio_portrait_1796974188873.jpg':
+    GENERATED_ASSETS.anniPortrait,
+  '/src/assets/images/couple_save_date_1796974187515.jpg':
+    GENERATED_ASSETS.couplePortrait,
+  '/src/assets/images/live_stream_ceremony_1796975408464.jpg':
+    GENERATED_ASSETS.liveCeremony,
+  '/src/assets/images/gallery_wide_coastal_1796975409072.jpg':
+    GENERATED_ASSETS.galleryWideCoastal,
+  '/src/assets/images/gallery_couple_seated_1796975410192.jpg':
+    GENERATED_ASSETS.gallerySeated,
+  '/src/assets/images/gallery_hands_rings_1796975408460.jpg':
+    GENERATED_ASSETS.galleryHandsRings,
+  '/src/assets/images/love_story_twilight_1796975411735.jpg':
+    GENERATED_ASSETS.loveStoryTwilight,
+  '/src/assets/images/rsvp_dark_silhouette_1796975412288.jpg':
+    GENERATED_ASSETS.rsvpSilhouette,
+};
 
-export function buildCssBgFallback(asset: FallbackAssetPair): string {
-  if (!asset.fallback || asset.fallback === asset.primary) {
-    return `url("${asset.primary}")`;
+/** Menerjemahkan semua alamat berkas lama di dalam objek pengaturan undangan. */
+export function upgradeLegacyAssetPaths<T>(input: T): T {
+  if (typeof input === 'string') {
+    if (!input.startsWith('/')) return input;
+    return (LEGACY_ASSET_PATHS[input] ?? input) as T;
   }
-  return `url("${asset.primary}"), url("${asset.fallback}")`;
+  if (Array.isArray(input)) {
+    return input.map(upgradeLegacyAssetPaths) as T;
+  }
+  if (input && typeof input === 'object') {
+    return Object.fromEntries(
+      Object.entries(input).map(([key, value]) => [key, upgradeLegacyAssetPaths(value)])
+    ) as T;
+  }
+  return input;
 }
 
-export const ASSET_PATHS = {
-  // Streaming Background Music (.aac preserved for iOS Safari & Android Chrome)
-  music: '/assets/musik-pengantin.aac',
+export type MediaFitMode = 'auto' | 'cover';
+export type CinematicColorGrade =
+  | 'warm'
+  | 'monochrome'
+  | 'golden-detail'
+  | 'serene-warm';
 
-  // Static public/ Royal Bugis intro video & backgrounds
-  introVideo: PUBLIC_MEDIA_ASSETS.introVideo.primary,
-  introVideoFallback: PUBLIC_MEDIA_ASSETS.introVideo.fallback,
-  bgTenun: PUBLIC_MEDIA_ASSETS.bgTenun.primary,
-  bgTenunFallback: PUBLIC_MEDIA_ASSETS.bgTenun.fallback,
-  bgSaoraja: PUBLIC_MEDIA_ASSETS.bgSaoraja.primary,
-  bgSaorajaFallback: PUBLIC_MEDIA_ASSETS.bgSaoraja.fallback,
-
-  // Default swappable Royal Bugis portraits & editorial gallery photos (replaceable anytime via Admin uploader)
-  fotoCover: defaultBugisCoupleCover,
-  fotoWanita: defaultBugisBridePortrait,
-  fotoPria: defaultBugisGroomPortrait,
-  galleryWide: defaultBugisGalleryWide,
-  galleryCloseup: defaultBugisGalleryCloseup,
-  storyLamaran: defaultBugisStoryLamaran,
-} as const;
-
-export interface WeddingPerson {
-  calligraphyName: string;
-  fullName: string;
-  roleLabel: string;
-  parents: string;
-  father: string;
-  mother: string;
-  origin: string;
-  instagramHandle: string;
-  instagramUrl: string;
-  photo: string;
-}
-
-export interface WeddingEventItem {
-  id: string;
-  number: string;
-  title: string;
-  subtitle: string;
-  day: string;
-  date: string;
-  time: string;
-  venue: string;
-  plusCode: string;
-  address: string;
-  mapsUrl: string;
-  buttonLabel: string;
-  visible: boolean;
-}
-
-export interface GalleryPhotoItem {
+export interface GalleryItem {
   id: string;
   src: string;
   alt: string;
   caption: string;
-  aspect: 'tall' | 'portrait' | 'wide' | 'square';
+  imgClass?: string;
+  fitMode?: MediaFitMode;
 }
 
-export interface LoveStoryItem {
+export interface CinematicSlideItem {
   id: string;
-  chapter: string;
-  year: string;
-  title: string;
-  photo: string;
-  videoUrl?: string;
-  body: string;
+  src: string;
+  alt: string;
+  phase: 'smooth' | 'montage';
+  grade?: CinematicColorGrade;
+  fitMode?: MediaFitMode;
+  objectPos?: string;
 }
 
-export interface GiftAccountItem {
+export interface GuestReply {
   id: string;
-  bankName: string;
-  accountNumber: string;
-  accountDisplay: string;
-  accountHolder: string;
-  branch: string;
+  name: string;
+  message: string;
+  createdAt: string;
 }
 
-export interface WaTemplatesConfig {
-  baseUrl: string;
-  personal: string;
-  keluarga: string;
-  alumni: string;
+export interface GuestWish {
+  id: string;
+  name: string;
+  message: string;
+  createdAt: string;
+  replies: GuestReply[];
 }
 
-export type SectionBgMode = 'photo' | 'gradient';
-
-export interface WeddingMediaPayload {
-  coverPhoto: string;
-  groomPhoto: string;
-  bridePhoto: string;
-  featurePhoto: string;
-  closingPhoto: string;
-  sectionBgPhoto: string;
-  sectionBgMode: SectionBgMode;
-  posterImage: string;
-  introVideoUrl?: string;
-  galleryVideoUrl?: string;
-  galleryPhotos: string[];
-  loveStoryPhotos: string[];
-  loveStoryVideos?: string[];
-}
-
-export type LuxuryThemeId = LuxuryThemePresetId;
-
-export interface WeddingData {
-  luxuryTheme: LuxuryThemeId;
-  themeConfig: LuxuryThemeConfig;
-
-  // Cover Gate & Hero Video Texts (100% Editable)
-  coverSubtitle: string;
-  coverTopLabel: string;
+export interface WeddingSettings {
+  updatedByAdminAt?: string;
+  themeId?: WeddingThemeId;
   coupleShort: string;
-  monogram: string;
-  coverGreetingPrefix: string;
-  coverOpenButtonText: string;
-  coverDisclaimer: string;
-  heroSkipButtonText: string;
-  heroScrollCueText: string;
-
-  // Media URLs
-  coverPhoto: string;
-  coverPhotoUrl: string;
-  featurePhoto: string;
-  closingPhoto: string;
-  sectionBgPhoto: string;
-  sectionBgMode: SectionBgMode;
-  musicLabel: string;
-
-  // Core Date & Location
-  weddingDateISO: string;
-  weddingDateDisplay: string;
-  weddingDateShort: string;
-  locationCity: string;
+  openingKicker: string;
+  openingGreeting: string;
+  openingButtonText: string;
+  dateDisplay: string;
+  eventIsoDate: string;
   whatsappNumber: string;
-
-  // Section 2: Quote / Ayat
-  quote: {
-    title: string;
-    arabicIntro: string;
-    verse: string;
-    source: string;
-    bugisWisdom: string;
+  groom: {
+    shortName: string;
+    fullName: string;
+    parents: string;
+    instagramHandle: string;
+    instagramUrl: string;
+    portrait: string;
   };
-
-  // Section 3: Bride & Groom Section Copy
-  brideGroomSection: {
-    heading: string;
-    greeting: string;
-    introText: string;
-    instagramButtonLabel: string;
+  bride: {
+    shortName: string;
+    fullName: string;
+    parents: string;
+    instagramHandle: string;
+    instagramUrl: string;
+    portrait: string;
   };
-
-  // Section 4: Save the Date Copy
-  saveTheDateSection: {
-    heading: string;
-    buttonLabel: string;
-    googleCalendarLabel: string;
-    passedMessage: string;
-    wisdomNote: string;
+  media: {
+    coverPhoto: string;
+    sceneryBackdrop?: string;
+    bugisHouse?: string;
+    saveTheDatePhoto: string;
+    rsvpPhoto: string;
+    wishesPhoto: string;
+    closingPhoto: string;
   };
-
-  // Section 5: Events Section Copy
-  eventsSection: {
-    heading: string;
+  mediaFit?: {
+    coverPhoto?: MediaFitMode;
+    sceneryBackdrop?: MediaFitMode;
+    saveTheDatePhoto?: MediaFitMode;
+    groomPortrait?: MediaFitMode;
+    bridePortrait?: MediaFitMode;
+    rsvpPhoto?: MediaFitMode;
+    wishesPhoto?: MediaFitMode;
+    closingPhoto?: MediaFitMode;
+    footerPhoto?: MediaFitMode;
   };
-
-  // Section 6: Gallery Copy
-  gallerySection: {
-    heading: string;
-    subtitle: string;
+  texts: {
+    coupleDividerDate: string;
+    eventHeading: string;
+    eventIntro: string;
+    giftIntro: string;
+    giftConfirmIntro: string;
+    rsvpSubtitle: string;
+    wishesSubtitle: string;
+    closingGreeting: string;
   };
-
-  // Section 7: Love Story Copy
-  loveStorySection: {
-    heading: string;
+  cinematic: {
+    bottomCaption: string;
+    mode?: 'photos' | 'video';
+    videoUrl?: string;
+    videoFitMode?: MediaFitMode;
+    slides?: CinematicSlideItem[];
+    photos: {
+      couplePortrait: string;
+      galleryWideCoastal: string;
+      loveStoryTwilight: string;
+      galleryHandsRings: string;
+      akramPortrait: string;
+      anniPortrait: string;
+      rsvpSilhouette: string;
+      liveCeremony: string;
+      gallerySeated: string;
+    };
   };
-
-  // Section 8: Wedding Gift Copy
-  giftSection: {
-    heading: string;
-    introNote: string;
-    physicalGiftHeading: string;
-    copyAccountLabel: string;
-    copyAddressLabel: string;
+  music: {
+    src: string;
+    trackName: string;
+    introStartSec: number;
   };
-
-  // Section 9: Wishes Copy
-  wishesSection: {
-    heading: string;
-    subtitle: string;
-    submitButtonLabel: string;
-  };
-
-  // Section 10: Closing & Footer Copy
-  closingPrayer: {
-    title: string;
+  quranQuote: {
+    surah: string;
     arabic: string;
     translation: string;
-    source: string;
   };
-
-  closing: {
-    heading: string;
+  events: Array<{
+    id: string;
     title: string;
-    paragraph: string;
-    coupleNames: string;
-    familyName: string;
-    footerMotto: string;
-    footerText: string;
-  };
-
-  groom: WeddingPerson;
-  bride: WeddingPerson;
-
-  calendarEvent: {
-    title: string;
-    startUtc: string;
-    endUtc: string;
-    location: string;
-    details: string;
-  };
-
-  venueName: string;
-  venueAddressFull: string;
-  venuePlusCode: string;
-  venueMapEmbedUrl: string;
-  venueMapsLink: string;
-
-  events: WeddingEventItem[];
-
-  liveStreaming: {
-    visible: boolean;
-    title: string;
-    date: string;
+    dayDate: string;
     time: string;
-    platform: string;
+    venue: string;
+    address: string;
+    mapUrl: string;
+  }>;
+  liveStreaming: {
+    schedule: string;
     description: string;
     streamUrl: string;
-    buttonLabel: string;
   };
-
-  preweddingVideo: {
+  galleryWide: GalleryItem[];
+  galleryPortraitGrid: GalleryItem[];
+  loveStorySlides: Array<{
+    id: string;
+    src: string;
+    alt: string;
+    label: string;
+    fitMode?: MediaFitMode;
+  }>;
+  loveStoryChapters: Array<{
+    id: string;
     title: string;
-    subtitle: string;
-    youtubeUrl: string;
-    youtubeEmbedUrl: string;
-    posterImage: string;
+    period: string;
+    story: string;
+  }>;
+  weddingGift: {
+    accounts: Array<{
+      id: string;
+      bank: string;
+      accountNumber: string;
+      accountHolder: string;
+    }>;
+    shippingAddress: {
+      recipient: string;
+      address: string;
+    };
   };
-
-  gallery: GalleryPhotoItem[];
-  loveStory: LoveStoryItem[];
-  gifts: GiftAccountItem[];
-
-  physicalGiftAddress: {
-    recipient: string;
-    phone: string;
-    address: string;
-  };
-
-  waTemplates: WaTemplatesConfig;
-
-  weddingMedia: {
-    coverPhoto?: string;
-    groomPhoto?: string;
-    bridePhoto?: string;
-    featurePhoto?: string;
-    closingPhoto?: string;
-    sectionBgPhoto?: string;
-    sectionBgMode?: SectionBgMode;
-    galleryPhotos?: string[];
-    storyPhotos?: string[];
-    storyVideos?: string[];
-    introVideoUrl: string;
-    galleryVideoUrl?: string;
+  footer: {
+    creatorName: string;
+    websiteUrl: string;
+    instagramUrl: string;
+    whatsappUrl: string;
+    photoUrl: string;
+    typingText: string;
+    prayerText: string;
   };
 }
 
-export const WEDDING_DATA: WeddingData = {
-  luxuryTheme: 'royal-maroon',
-  themeConfig: { ...DEFAULT_LUXURY_THEME },
-
-  coverSubtitle: 'The Wedding of',
-  coverTopLabel: 'THE WEDDING OF',
-  coupleShort: 'Akram & Anni',
-  monogram: 'A & A',
-  coverGreetingPrefix: 'Kepada Yth.\nBapak/Ibu/Saudara/i',
-  coverOpenButtonText: 'Buka Undangan',
-  coverDisclaimer: 'Mohon maaf apabila ada kesalahan penulisan nama/gelar',
-  heroSkipButtonText: 'Lewati Intro',
-  heroScrollCueText: 'SCROLL KE BAWAH',
-
-  coverPhoto: ASSET_PATHS.fotoCover,
-  coverPhotoUrl: ASSET_PATHS.fotoCover,
-  featurePhoto: ASSET_PATHS.fotoCover,
-  closingPhoto: ASSET_PATHS.fotoCover,
-  sectionBgPhoto: PUBLIC_MEDIA_ASSETS.bgSaoraja.primary,
-  sectionBgMode: 'photo',
-  musicLabel: 'Abi Rafdi - Mula Macenning',
-  weddingDateISO: '2027-04-19T09:00:00+08:00',
-  weddingDateDisplay: 'Senin, 19 April 2027',
-  weddingDateShort: '19 . 04 . 2027',
-  locationCity: 'Kabba, Minasatene — Pangkep, Sulawesi Selatan',
-  whatsappNumber: '6285299559300',
-
-  quote: {
-    title: 'We Found Love',
-    arabicIntro: 'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ',
-    verse:
-      '“Dan di antara tanda-tanda kekuasaan-Nya ialah Dia menciptakan untukmu pasangan-pasangan dari jenismu sendiri, supaya kamu cenderung dan merasa tenteram kepadanya, dan dijadikan-Nya di antaramu rasa kasih dan sayang. Sesungguhnya pada yang demikian itu benar-benar terdapat tanda-tanda (kebesaran Allah) bagi kaum yang berpikir.”',
-    source: 'QS. Ar-Rum : 21',
-    bugisWisdom:
-      '“Sipakatau, Sipakalebbi, Sipakainge’” — Saling memanusiakan, saling memuliakan, dan saling mengingatkan dalam kasih hingga menua bersama.',
-  },
-
-  brideGroomSection: {
-    heading: 'Mempelai',
-    greeting: "Assalamu'alaikum Warahmatullaahi Wabarakaatuh",
-    introText:
-      'Dengan memohon rahmat dan ridho Allah SWT, kami bermaksud menyelenggarakan pernikahan putra-putri kami:',
-    instagramButtonLabel: 'Instagram',
-  },
-
-  saveTheDateSection: {
-    heading: 'Save the Date',
-    buttonLabel: 'Save The Date',
-    googleCalendarLabel: 'Simpan via Google Calendar',
-    passedMessage: 'Hari bahagia telah tiba — selamat datang di acara kami.',
-    wisdomNote: 'Sipakatau, Sipakalebbi, Sipakainge’',
-  },
-
-  eventsSection: {
-    heading: 'Wedding Event',
-  },
-
-  gallerySection: {
-    heading: 'Our Gallery',
-    subtitle: 'Potret bahagia Akram & Anni dalam balutan adat Bugis',
-  },
-
-  loveStorySection: {
-    heading: 'Love Story',
-  },
-
-  giftSection: {
-    heading: 'Wedding Gift',
-    introNote:
-      'Doa restu Bapak/Ibu/Saudara/i merupakan karunia yang sangat berarti bagi kami. Namun apabila memberi merupakan ungkapan tanda kasih, Anda dapat menyampaikannya melalui:',
-    physicalGiftHeading: 'Kirim Kado',
-    copyAccountLabel: 'Salin Rekening',
-    copyAddressLabel: 'Salin Alamat',
-  },
-
-  wishesSection: {
-    heading: 'Wishes',
-    subtitle: 'Kirimkan doa restu serta konfirmasi kehadiran Anda untuk kedua mempelai.',
-    submitButtonLabel: 'Kirim Ucapan',
-  },
-
-  closingPrayer: {
-    title: 'Doa Untuk Pengantin',
-    arabic:
-      'بَارَكَ اللّٰهُ لَكَ وَبَارَكَ عَلَيْكَ وَجَمَعَ بَيْنَكُمَا فِي خَيْرٍ',
-    translation:
-      '“Semoga Allah memberkahimu di waktu bahagia dan memberkahimu di waktu susah, serta mengumpulkan kalian berdua dalam kebaikan.”',
-    source: 'HR. Abu Daud',
-  },
-
-  closing: {
-    heading: 'Thank You',
-    title: "Kurru Sumange' — Terima Kasih",
-    paragraph:
-      'Merupakan suatu kehormatan dan kebahagiaan yang mendalam bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir serta memberikan doa restu bagi perjalanan baru kami.',
-    coupleNames: 'Akram & Anni',
-    familyName: 'Beserta Kedua Keluarga Besar',
-    footerMotto: 'Sipakatau, Sipakalebbi, Sipakainge’',
-    footerText: 'special from kewa the gang',
-  },
-
+export const DEFAULT_WEDDING_SETTINGS: WeddingSettings = {
+  themeId: 'marun-emas-bugis',
+  coupleShort: 'Akram & Anni Mujahida',
+  openingKicker: 'THE WEDDING OF',
+  openingGreeting: 'Kepada Yth. Bapak/Ibu/Saudara/i',
+  openingButtonText: 'Buka Undangan',
+  dateDisplay: 'Senin, 19 April 2027',
+  eventIsoDate: '2027-04-19T08:00:00+08:00',
+  whatsappNumber: '6281234567890',
   groom: {
-    calligraphyName: 'Akram',
+    shortName: 'Akram',
     fullName: 'Akram',
-    roleLabel: 'Mempelai Pria',
-    parents: 'Putra Pertama dari',
-    father: 'Bapak [Nama Ayah Akram]',
-    mother: 'Ibu [Nama Ibu Akram]',
-    origin: 'Sulawesi Selatan',
+    parents: 'Putra pertama dari Bapak H. Darmawan & Ibu Hj. Rosmini',
     instagramHandle: '@akram',
-    instagramUrl: 'https://instagram.com/akram',
-    photo: ASSET_PATHS.fotoPria,
+    instagramUrl: 'https://www.instagram.com/',
+    portrait: GENERATED_ASSETS.akramPortrait,
   },
-
   bride: {
-    calligraphyName: 'Anni',
-    fullName: 'Anni',
-    roleLabel: 'Mempelai Wanita',
-    parents: 'Putri Kedua dari',
-    father: 'Bapak [Nama Ayah Anni]',
-    mother: 'Ibu [Nama Ibu Anni]',
-    origin: 'Kabba, Minasatene — Pangkep',
-    instagramHandle: '@anni',
-    instagramUrl: 'https://instagram.com/anni',
-    photo: ASSET_PATHS.fotoWanita,
+    shortName: 'Anni Mujahida',
+    fullName: 'Anni Mujahida',
+    parents: 'Putri kedua dari Bapak H. Syamsuddin & Ibu Hj. Hasnah',
+    instagramHandle: '@annimujahida',
+    instagramUrl: 'https://www.instagram.com/',
+    portrait: GENERATED_ASSETS.anniPortrait,
   },
-
-  calendarEvent: {
-    title: 'Pernikahan Akram & Anni',
-    startUtc: '20270419T010000Z',
-    endUtc: '20270419T080000Z',
-    location:
-      '4HHR+GVF, Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
-    details:
-      'Rangkaian Akad Nikah (09.00 WITA) & Resepsi Pernikahan (11.00 – 16.00 WITA) Akram & Anni di Kabba, Minasatene, Pangkep.',
+  media: {
+    coverPhoto: GENERATED_ASSETS.couplePortrait,
+    sceneryBackdrop: SCENERY_ASSETS.mountains,
+    bugisHouse: SCENERY_ASSETS.bugisHouse,
+    saveTheDatePhoto: GENERATED_ASSETS.couplePortrait,
+    rsvpPhoto: GENERATED_ASSETS.couplePortrait,
+    wishesPhoto: GENERATED_ASSETS.loveStoryTwilight,
+    closingPhoto: GENERATED_ASSETS.couplePortrait,
   },
-
-  venueName: 'Kediaman Mempelai',
-  venueAddressFull:
-    'Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
-  venuePlusCode: '4HHR+GVF, Kabba, Minasatene, Pangkep',
-  venueMapEmbedUrl:
-    'https://maps.google.com/maps?q=4HHR%2BGVF%2C+Kabba%2C+Kec.+Minasatene%2C+Kabupaten+Pangkajene+Dan+Kepulauan%2C+Sulawesi+Selatan+90613&t=&z=16&ie=UTF8&iwloc=&output=embed',
-  venueMapsLink:
-    'https://www.google.com/maps/search/?api=1&query=4HHR%2BGVF%2C+Kabba%2C+Kec.+Minasatene%2C+Kabupaten+Pangkajene+Dan+Kepulauan%2C+Sulawesi+Selatan+90613',
-
+  mediaFit: {
+    coverPhoto: 'auto',
+    sceneryBackdrop: 'cover',
+    saveTheDatePhoto: 'auto',
+    groomPortrait: 'auto',
+    bridePortrait: 'auto',
+    rsvpPhoto: 'auto',
+    wishesPhoto: 'auto',
+    closingPhoto: 'auto',
+    footerPhoto: 'auto',
+  },
+  texts: {
+    coupleDividerDate: '19 . 04 . 2027',
+    eventHeading: 'Wedding Event',
+    eventIntro:
+      'Dengan memohon rahmat dan ridho Allah SWT, kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri rangkaian acara pernikahan kami.',
+    giftIntro:
+      'Doa restu Bapak/Ibu/Saudara/i merupakan karunia yang sangat berarti bagi kami. Namun apabila memberi adalah ungkapan tanda kasih, dapat melalui:',
+    giftConfirmIntro:
+      'Silakan konfirmasikan tanda kasih yang telah Anda kirimkan melalui formulir berikut.',
+    rsvpSubtitle:
+      'Merupakan kehormatan bagi kami apabila Bapak/Ibu/Saudara/i berkenan mengonfirmasi kehadiran pada acara pernikahan kami.',
+    wishesSubtitle:
+      'Kirimkan doa dan ucapan terbaik untuk perjalanan hidup baru kami.',
+    closingGreeting: 'TERIMA KASIH',
+  },
+  cinematic: {
+    bottomCaption: 'AKRAM & ANNI MUJAHIDA • THE BEGINNING',
+    mode: 'photos',
+    videoUrl: '',
+    videoFitMode: 'auto',
+    slides: [
+      {
+        id: 'smooth-1-opening',
+        src: GENERATED_ASSETS.couplePortrait,
+        alt: 'Akram dan Anni Mujahida dalam nuansa adat Bugis hangat',
+        phase: 'smooth',
+        grade: 'warm',
+        fitMode: 'auto',
+        objectPos: 'object-top',
+      },
+      {
+        id: 'smooth-2-monochrome',
+        src: GENERATED_ASSETS.galleryWideCoastal,
+        alt: 'Potret monokrom elegan Akram dan Anni Mujahida di tepi senja',
+        phase: 'smooth',
+        grade: 'monochrome',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'smooth-3-twilight',
+        src: GENERATED_ASSETS.loveStoryTwilight,
+        alt: 'Akram dan Anni Mujahida bertatap mesra di bawah cahaya lampion',
+        phase: 'smooth',
+        grade: 'warm',
+        fitMode: 'auto',
+        objectPos: 'object-top',
+      },
+      {
+        id: 'smooth-4-rings',
+        src: GENERATED_ASSETS.galleryHandsRings,
+        alt: 'Detail cincin dan jemari pengantin Akram dan Anni Mujahida',
+        phase: 'smooth',
+        grade: 'golden-detail',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'montage-1-akram',
+        src: GENERATED_ASSETS.akramPortrait,
+        alt: 'Potret studio Akram',
+        phase: 'montage',
+        grade: 'warm',
+        fitMode: 'auto',
+        objectPos: 'object-top',
+      },
+      {
+        id: 'montage-2-anni',
+        src: GENERATED_ASSETS.anniPortrait,
+        alt: 'Potret studio Anni Mujahida',
+        phase: 'montage',
+        grade: 'warm',
+        fitMode: 'auto',
+        objectPos: 'object-top',
+      },
+      {
+        id: 'montage-3-silhouette',
+        src: GENERATED_ASSETS.rsvpSilhouette,
+        alt: 'Siluet romantis Akram dan Anni Mujahida di gerbang ukir',
+        phase: 'montage',
+        grade: 'golden-detail',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'montage-4-mono-coastal',
+        src: GENERATED_ASSETS.galleryWideCoastal,
+        alt: 'Langkah berdua Akram dan Anni Mujahida dalam nuansa hitam-putih',
+        phase: 'montage',
+        grade: 'monochrome',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'montage-5-ceremony',
+        src: GENERATED_ASSETS.liveCeremony,
+        alt: 'Pelaminan adat Bugis Akram dan Anni Mujahida',
+        phase: 'montage',
+        grade: 'warm',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'montage-6-rings',
+        src: GENERATED_ASSETS.galleryHandsRings,
+        alt: 'Cincin pernikahan dan sentuhan sutra Bugis',
+        phase: 'montage',
+        grade: 'golden-detail',
+        fitMode: 'auto',
+        objectPos: 'object-center',
+      },
+      {
+        id: 'landing-best-couple',
+        src: GENERATED_ASSETS.gallerySeated,
+        alt: 'Potret duduk penuh kehangatan Akram dan Anni Mujahida',
+        phase: 'montage',
+        grade: 'serene-warm',
+        fitMode: 'auto',
+        objectPos: 'object-top',
+      },
+    ],
+    photos: {
+      couplePortrait: GENERATED_ASSETS.couplePortrait,
+      galleryWideCoastal: GENERATED_ASSETS.galleryWideCoastal,
+      loveStoryTwilight: GENERATED_ASSETS.loveStoryTwilight,
+      galleryHandsRings: GENERATED_ASSETS.galleryHandsRings,
+      akramPortrait: GENERATED_ASSETS.akramPortrait,
+      anniPortrait: GENERATED_ASSETS.anniPortrait,
+      rsvpSilhouette: GENERATED_ASSETS.rsvpSilhouette,
+      liveCeremony: GENERATED_ASSETS.liveCeremony,
+      gallerySeated: GENERATED_ASSETS.gallerySeated,
+    },
+  },
+  music: {
+    src: DEFAULT_MUSIC_SRC,
+    trackName: 'Abi Rafdi - Sukkuru Nasaba Sukku',
+    introStartSec: 1.4,
+  },
+  quranQuote: {
+    surah: 'QS. Ar-Rum Ayat 21',
+    arabic:
+      'وَمِنْ آيَاتِهِ أَنْ خَلَقَ لَكُم مِّنْ أَنفُسِكُمْ أَزْوَاجًا لِّتَسْكُنُوا إِلَيْهَا وَجَعَلَ بَيْنَكُم مَّوَدَّةً وَرَحْمَةً',
+    translation:
+      '“Dan di antara tanda-tanda (kebesaran)-Nya ialah Dia menciptakan pasangan-pasangan untukmu dari jenismu sendiri, agar kamu cenderung dan merasa tenteram kepadanya, dan Dia menjadikan di antaramu rasa kasih dan sayang. Sungguh, pada yang demikian itu benar-benar terdapat tanda-tanda bagi kaum yang berpikir.”',
+  },
   events: [
     {
-      id: 'mappacci',
-      number: '01',
-      title: 'Mappacci',
-      subtitle: 'Malam Pacar Adat Bugis',
-      day: 'Minggu',
-      date: '18 April 2027',
-      time: '19.30 WITA – Selesai',
-      venue: 'Kediaman Mempelai Wanita',
-      plusCode: '4HHR+GVF, Kabba, Minasatene, Pangkep',
-      address:
-        'Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
-      mapsUrl:
-        'https://www.google.com/maps/search/?api=1&query=4HHR%2BGVF%2C+Kabba%2C+Kec.+Minasatene%2C+Kabupaten+Pangkajene+Dan+Kepulauan%2C+Sulawesi+Selatan+90613',
-      buttonLabel: 'Google Maps',
-      visible: true,
-    },
-    {
       id: 'akad',
-      number: '02',
-      title: 'Akad Nikah',
-      subtitle: 'Ijab Kabul & Pengikatan Janji Suci',
-      day: 'Senin',
-      date: '19 April 2027',
-      time: '09.00 WITA – Selesai',
-      venue: 'Kediaman Mempelai',
-      plusCode: '4HHR+GVF, Kabba, Minasatene, Pangkep',
+      title: 'AKAD NIKAH',
+      dayDate: 'SENIN, 19 APRIL 2027',
+      time: '08.00 – 10.00 WITA',
+      venue: 'Masjid Raya Al-Markaz Al-Islami',
       address:
-        'Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
-      mapsUrl:
+        'Kabba, Kec. Minasatene, Kabupaten Pangkajene dan Kepulauan, Sulawesi Selatan 90613',
+      mapUrl:
         'https://www.google.com/maps/search/?api=1&query=4HHR%2BGVF%2C+Kabba%2C+Kec.+Minasatene%2C+Kabupaten+Pangkajene+Dan+Kepulauan%2C+Sulawesi+Selatan+90613',
-      buttonLabel: 'Google Maps',
-      visible: true,
     },
     {
       id: 'resepsi',
-      number: '03',
-      title: 'Resepsi Pernikahan',
-      subtitle: 'Walimatul Ursy & Jamuan Kehormatan',
-      day: 'Senin',
-      date: '19 April 2027',
-      time: '11.00 – 16.00 WITA',
-      venue: 'Kediaman Mempelai',
-      plusCode: '4HHR+GVF, Kabba, Minasatene, Pangkep',
+      title: 'RESEPSI PERNIKAHAN',
+      dayDate: 'SENIN, 19 APRIL 2027',
+      time: '11.00 – 15.00 WITA',
+      venue: 'Gedung Balai Manunggal',
       address:
-        'Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
-      mapsUrl:
+        'Kabba, Kec. Minasatene, Kabupaten Pangkajene dan Kepulauan, Sulawesi Selatan 90613',
+      mapUrl:
         'https://www.google.com/maps/search/?api=1&query=4HHR%2BGVF%2C+Kabba%2C+Kec.+Minasatene%2C+Kabupaten+Pangkajene+Dan+Kepulauan%2C+Sulawesi+Selatan+90613',
-      buttonLabel: 'Google Maps',
-      visible: true,
     },
   ],
-
   liveStreaming: {
-    visible: true,
-    title: 'Live Streaming',
-    date: 'Senin, 19 April 2027',
-    time: 'Mulai 09.00 WITA',
-    platform: 'YouTube Live · Saoraja Royal Broadcast',
+    schedule: 'Senin, 19 April 2027 · Pukul 08.00 WITA',
     description:
-      'Bagi kerabat dan sahabat yang berhalangan hadir langsung di Kabba, Minasatene (Pangkep), kehangatan doa restu Anda tetap dapat menyertai kami melalui siaran langsung.',
-    streamUrl: 'https://www.youtube.com/',
-    buttonLabel: 'Live Streaming',
+      'Bagi keluarga dan sahabat yang berhalangan hadir langsung, silakan menyaksikan momen sakral Akad Nikah kami secara langsung melalui siaran streaming.',
+    streamUrl: 'https://www.youtube.com/watch?v=n5cILsoc1v4',
   },
-
-  preweddingVideo: {
-    title: 'Film Prewedding — Akram & Anni',
-    subtitle: 'Cuplikan Momen Bahagia Adat Bugis',
-    youtubeUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    youtubeEmbedUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1',
-    posterImage: ASSET_PATHS.galleryWide,
-  },
-
-  gallery: [
+  galleryWide: [
     {
-      id: 'g1',
-      src: ASSET_PATHS.galleryWide,
-      alt: 'Akram dan Anni melangkah beriringan di beranda kayu Saoraja',
-      caption: 'Cahaya Senja di Beranda Saoraja',
-      aspect: 'wide',
+      id: 'wide-1',
+      src: GENERATED_ASSETS.galleryWideCoastal,
+      alt: 'Akram dan Anni Mujahida berjalan di dermaga senja Makassar',
+      caption: 'Senja di Dermaga Losari',
     },
     {
-      id: 'g2',
-      src: ASSET_PATHS.fotoWanita,
-      alt: 'Potret mempelai wanita Anni mengenakan Baju Bodo dan mahkota Saloko',
-      caption: 'Anni — Anggun dalam Baju Bodo & Mahkota Saloko',
-      aspect: 'portrait',
-    },
-    {
-      id: 'g3',
-      src: ASSET_PATHS.fotoPria,
-      alt: 'Potret mempelai pria Akram mengenakan Jas Tutu dan Songkok Recca',
-      caption: 'Akram — Wibawa Songkok Recca & Jas Tutu',
-      aspect: 'portrait',
-    },
-    {
-      id: 'g4',
-      src: ASSET_PATHS.galleryCloseup,
-      alt: 'Tatapan hangat Akram dan Anni dalam balutan sutra maroon emas Bugis',
-      caption: 'Tatapan Tenang Menyambut Lembaran Baru',
-      aspect: 'portrait',
-    },
-    {
-      id: 'g5',
-      src: ASSET_PATHS.storyLamaran,
-      alt: 'Senyum hangat Akram dan Anni di teras kayu Saoraja',
-      caption: 'Kebahagiaan di Bawah Teduh Saoraja',
-      aspect: 'portrait',
-    },
-    {
-      id: 'g6',
-      src: ASSET_PATHS.fotoCover,
-      alt: 'Potret resmi Akram dan Anni dalam busana adat Bugis',
-      caption: 'Akram & Anni — Keagungan Tenun & Sutra Bugis',
-      aspect: 'wide',
+      id: 'wide-2',
+      src: GENERATED_ASSETS.liveCeremony,
+      alt: 'Pelaminan adat Bugis Akram dan Anni Mujahida',
+      caption: 'Nuansa Pelaminan Adat Bugis',
     },
   ],
-
-  loveStory: [
+  galleryPortraitGrid: [
     {
-      id: 'story-1',
-      chapter: '01',
-      year: '2023',
-      title: 'Pertemuan',
-      photo: ASSET_PATHS.galleryCloseup,
-      body: 'Pertemuan pertama yang penuh kehangatan menjadi awal tumbuhnya rasa saling percaya, kecocokan, dan niat tulus untuk melangkah bersama.',
+      id: 'grid-1',
+      src: GENERATED_ASSETS.couplePortrait,
+      alt: 'Potret resmi Akram dan Anni Mujahida di rumah adat',
+      caption: 'Busana Adat Bugis Marun',
+      imgClass: 'object-top',
     },
     {
-      id: 'story-2',
-      chapter: '02',
-      year: '14 Februari 2027',
-      title: 'Lamaran',
-      photo: ASSET_PATHS.storyLamaran,
-      body: 'Melalui prosesi Mappetuada adat Bugis, kedua keluarga besar bersatu dalam doa dan mufakat untuk mengikat janji suci serta menentukan hari baik.',
+      id: 'grid-2',
+      src: GENERATED_ASSETS.gallerySeated,
+      alt: 'Akram dan Anni Mujahida duduk di kursi ukir klasik',
+      caption: 'Potret Duduk Klasik',
+      imgClass: 'object-top',
     },
     {
-      id: 'story-3',
-      chapter: '03',
-      year: '19 April 2027',
-      title: 'Hari Bahagia',
-      photo: ASSET_PATHS.galleryWide,
-      body: 'Mengucap janji setia di hadapan Allah SWT, keluarga, dan para saksi untuk memulai lembaran baru dalam sakinah, mawaddah, warahmah.',
+      id: 'grid-3',
+      src: GENERATED_ASSETS.galleryHandsRings,
+      alt: 'Detail cincin dan gelang adat Bugis',
+      caption: 'Jemari dan Cincin Pengantin',
+      imgClass: 'object-center',
+    },
+    {
+      id: 'grid-4',
+      src: GENERATED_ASSETS.loveStoryTwilight,
+      alt: 'Akram dan Anni Mujahida bertatap mesra di bawah lampion',
+      caption: 'Senyum di Pelataran Lampion',
+      imgClass: 'object-top',
+    },
+    {
+      id: 'grid-5',
+      src: GENERATED_ASSETS.akramPortrait,
+      alt: 'Potret studio Akram memakai Songkok Recca',
+      caption: 'Akram',
+      imgClass: 'object-top',
+    },
+    {
+      id: 'grid-6',
+      src: GENERATED_ASSETS.anniPortrait,
+      alt: 'Potret studio Anni Mujahida memakai Baju Bodo',
+      caption: 'Anni Mujahida',
+      imgClass: 'object-top',
+    },
+    {
+      id: 'grid-7',
+      src: GENERATED_ASSETS.rsvpSilhouette,
+      alt: 'Siluet Akram dan Anni Mujahida di gerbang ukir',
+      caption: 'Siluet di Ambang Pintu',
+      imgClass: 'object-center',
+    },
+    {
+      id: 'grid-8',
+      src: GENERATED_ASSETS.gallerySeated,
+      alt: 'Potret klasik hitam putih sephia Akram dan Anni Mujahida',
+      caption: 'Momen Monokrom Klasik',
+      imgClass: 'object-top sepia-[0.45] contrast-110',
+    },
+    {
+      id: 'grid-9',
+      src: GENERATED_ASSETS.galleryHandsRings,
+      alt: 'Detail sutra Bugis dan perhiasan emas',
+      caption: 'Tenun Sutra & Emas Bugis',
+      imgClass: 'object-bottom sepia-[0.25]',
+    },
+    {
+      id: 'grid-10',
+      src: GENERATED_ASSETS.couplePortrait,
+      alt: 'Akram dan Anni Mujahida berdampingan penuh kehangatan',
+      caption: 'Langkah Menuju Pelaminan',
+      imgClass: 'object-center brightness-95',
+    },
+    {
+      id: 'grid-11',
+      src: GENERATED_ASSETS.loveStoryTwilight,
+      alt: 'Momen ceria Akram dan Anni Mujahida bernuansa hangat',
+      caption: 'Tawa di Penghujung Senja',
+      imgClass: 'object-center saturate-90',
+    },
+    {
+      id: 'grid-12',
+      src: GENERATED_ASSETS.galleryWideCoastal,
+      alt: 'Akram dan Anni Mujahida bergandengan tangan di pantai',
+      caption: 'Janji Sepanjang Hayat',
+      imgClass: 'object-center',
     },
   ],
-
-  gifts: [
+  loveStorySlides: [
     {
-      id: 'mandiri',
-      bankName: 'Bank Mandiri',
-      accountNumber: '1234567890',
-      accountDisplay: '1234 5678 90',
-      accountHolder: 'Anni',
-      branch: 'Transfer Bank',
+      id: 'story-photo-1',
+      src: GENERATED_ASSETS.loveStoryTwilight,
+      alt: 'Pertemuan penuh kehangatan Akram dan Anni Mujahida',
+      label: 'Awal Pertemuan',
     },
     {
-      id: 'bri-dana',
-      bankName: 'Bank BRI / DANA',
-      accountNumber: '0987654321',
-      accountDisplay: '0987 6543 21',
-      accountHolder: 'Akram',
-      branch: 'Transfer Bank / E-Wallet',
+      id: 'story-photo-2',
+      src: GENERATED_ASSETS.gallerySeated,
+      alt: 'Momen lamaran adat Bugis Akram dan Anni Mujahida',
+      label: 'Mappetuada & Lamaran',
+    },
+    {
+      id: 'story-photo-3',
+      src: GENERATED_ASSETS.couplePortrait,
+      alt: 'Persiapan hari pernikahan Akram dan Anni Mujahida',
+      label: 'Menuju Hari Bahagia',
     },
   ],
-
-  physicalGiftAddress: {
-    recipient: 'Akram & Anni',
-    phone: '0852-9955-9300',
-    address:
-      'Kabba, Kec. Minasatene, Kabupaten Pangkajene Dan Kepulauan, Sulawesi Selatan 90613',
+  loveStoryChapters: [
+    {
+      id: 'chapter-1',
+      title: 'AWAL BERTEMU',
+      period: '2023',
+      story:
+        'Berawal dari pertemuan singkat di sebuah kegiatan alumni di Makassar, percakapan sederhana perlahan menumbuhkan rasa nyaman dan saling menghargai.',
+    },
+    {
+      id: 'chapter-2',
+      title: 'LAMARAN',
+      period: '2026',
+      story:
+        'Dengan restu kedua orang tua, keluarga besar bersilaturahmi dalam prosesi Mappetuada sebagai langkah awal menyatukan niat suci menuju pernikahan.',
+    },
+    {
+      id: 'chapter-3',
+      title: 'MENIKAH',
+      period: '2027',
+      story:
+        'Kini tibalah saatnya kami mengikat janji suci di hadapan Allah SWT dan keluarga besar untuk membangun rumah tangga yang sakinah, mawaddah, warahmah.',
+    },
+  ],
+  weddingGift: {
+    accounts: [
+      {
+        id: 'bsi',
+        bank: 'Bank Syariah Indonesia (BSI)',
+        accountNumber: '7192837465',
+        accountHolder: 'a.n. Akram',
+      },
+      {
+        id: 'mandiri',
+        bank: 'Bank Mandiri',
+        accountNumber: '1520098765432',
+        accountHolder: 'a.n. Anni Mujahida',
+      },
+    ],
+    shippingAddress: {
+      recipient: 'Akram & Anni Mujahida',
+      address:
+        'Jl. Andi Pangeran Pettarani Blok C No. 18, Panakkukang, Kota Makassar, Sulawesi Selatan 90231',
+    },
   },
-
-  waTemplates: {
-    baseUrl: '',
-    personal: [
-      `_Assalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Tanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i *[NAMA_TAMU]* untuk menghadiri acara kami.`,
-      ``,
-      `*Berikut link undangan kami*, untuk info lengkap dari acara bisa kunjungi :`,
-      ``,
-      `[LINK_UNDANGAN_OTOMATIS]`,
-      ``,
-      `*Harap dibuka dengan chrome*`,
-      ``,
-      `Merupakan suatu kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan untuk hadir dan memberikan doa restu.`,
-      ``,
-      `*Mohon maaf perihal undangan hanya di bagikan melalui pesan ini.*`,
-      ``,
-      `Terima kasih banyak atas perhatiannya.`,
-      ``,
-      `_Wassalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Salam Hormat`,
-      `Akram & Anni`,
-    ].join('\n'),
-    keluarga: [
-      `_Assalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Kepada yang kami hormati dan sayangi, segenap *[SEBUTAN_GRUP_KELUARGA]*.`,
-      ``,
-      `Dengan penuh rasa syukur ke hadirat Allah SWT, kami mengundang Bapak/Ibu/Om/Tante/Kakak/Adik beserta seluruh keluarga besar untuk hadir serta memberikan doa restu pada hari bahagia pernikahan kami.`,
-      ``,
-      `*Berikut link undangan kami*, untuk info lengkap dari acara bisa kunjungi :`,
-      ``,
-      `[LINK_UNDANGAN_OTOMATIS]`,
-      ``,
-      `*Harap dibuka dengan chrome*`,
-      ``,
-      `Kehadiran dan doa restu dari seluruh keluarga besar merupakan kebahagiaan terbesar bagi kami sekeluarga.`,
-      ``,
-      `*Mohon maaf perihal undangan hanya di bagikan melalui pesan ini.*`,
-      ``,
-      `Terima kasih banyak atas perhatian dan doanya.`,
-      ``,
-      `_Wassalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Salam Hormat`,
-      `Akram & Anni`,
-    ].join('\n'),
-    alumni: [
-      `_Assalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Halo teman-teman dan sahabat *[NAMA_GRUP_ALUMNI]*!`,
-      ``,
-      `Dengan penuh kebahagiaan, kami ingin berbagi kabar gembira dan mengundang rekan-rekan semua untuk hadir meramaikan serta memberikan doa restu pada acara pernikahan kami.`,
-      ``,
-      `*Berikut link undangan kami*, untuk info lengkap jadwal & lokasi acara bisa kunjungi :`,
-      ``,
-      `[LINK_UNDANGAN_OTOMATIS]`,
-      ``,
-      `*Harap dibuka dengan chrome*`,
-      ``,
-      `Ditunggu kehadiran dan doa terbaik dari teman-teman semua ya!`,
-      ``,
-      `*Mohon maaf perihal undangan hanya di bagikan melalui pesan ini.*`,
-      ``,
-      `Terima kasih banyak atas perhatiannya.`,
-      ``,
-      `_Wassalamualaikum Warahmatullahi Wabarakatuh_`,
-      ``,
-      `Salam Hormat`,
-      `Akram & Anni`,
-    ].join('\n'),
-  },
-
-  weddingMedia: {
-    introVideoUrl: '',
-    galleryVideoUrl: '',
+  footer: {
+    creatorName: 'Bugis Heritage Invitation',
+    websiteUrl: 'https://www.instagram.com/',
+    instagramUrl: 'https://www.instagram.com/',
+    whatsappUrl: 'https://wa.me/6281234567890',
+    photoUrl: GENERATED_ASSETS.footerPhoto,
+    typingText: 'Special from Kewa The Gang · Happy Wedding Akram & Anni Mujahida',
+    prayerText: 'Insya Allah Sakinah, Mawaddah, Warahmah',
   },
 };
 
-/**
- * Safely merges a partial Firestore settings document onto the default WEDDING_DATA,
- * preserving every required key and array shape so the UI never breaks.
- */
-const DELETED_LEGACY_ASSET_PATTERN =
-  /^\/assets\/(galeri-[1-6]|foto-cover|foto-wanita|foto-pria|countdown-photo|live-photo)\.(jpg|png|webp)(\?.*)?$/i;
-
-function resolvePhotoUrl(val: unknown, fallback: string): string {
-  if (typeof val !== 'string' || val.trim().length === 0) return fallback;
-  const trimmed = val.trim();
-  if (DELETED_LEGACY_ASSET_PATTERN.test(trimmed)) return fallback;
-  return trimmed;
-}
-
-export function mergeWeddingData(partial?: Record<string, unknown> | null): WeddingData {
-  if (!partial || typeof partial !== 'object') {
-    return WEDDING_DATA;
-  }
-
-  const pickStr = (val: unknown, fallback: string) =>
-    typeof val === 'string' && val.trim().length > 0 ? val : fallback;
-
-  const pickAllowEmpty = (val: unknown, fallback: string) =>
-    typeof val === 'string' ? val : fallback;
-
-  const rawQuote = (partial.quote as Record<string, unknown> | undefined) || {};
-  const rawBrideGroomSec =
-    (partial.brideGroomSection as Record<string, unknown> | undefined) || {};
-  const rawSaveDateSec =
-    (partial.saveTheDateSection as Record<string, unknown> | undefined) || {};
-  const rawEventsSec =
-    (partial.eventsSection as Record<string, unknown> | undefined) || {};
-  const rawGallerySec =
-    (partial.gallerySection as Record<string, unknown> | undefined) || {};
-  const rawLoveStorySec =
-    (partial.loveStorySection as Record<string, unknown> | undefined) || {};
-  const rawGiftSec =
-    (partial.giftSection as Record<string, unknown> | undefined) || {};
-  const rawWishesSec =
-    (partial.wishesSection as Record<string, unknown> | undefined) || {};
-  const rawClosingPrayer =
-    (partial.closingPrayer as Record<string, unknown> | undefined) || {};
-  const rawClosing = (partial.closing as Record<string, unknown> | undefined) || {};
-  const rawGroom = (partial.groom as Record<string, unknown> | undefined) || {};
-  const rawBride = (partial.bride as Record<string, unknown> | undefined) || {};
-  const rawCalendar = (partial.calendarEvent as Record<string, unknown> | undefined) || {};
-  const rawLive = (partial.liveStreaming as Record<string, unknown> | undefined) || {};
-  const rawVideo = (partial.preweddingVideo as Record<string, unknown> | undefined) || {};
-  const rawPhys = (partial.physicalGiftAddress as Record<string, unknown> | undefined) || {};
-  const rawWa = (partial.waTemplates as Record<string, unknown> | undefined) || {};
-  const rawThemeCfg = (partial.themeConfig as Partial<LuxuryThemeConfig> | undefined) || null;
-
-  const mergePerson = (raw: Record<string, unknown>, def: WeddingPerson): WeddingPerson => ({
-    calligraphyName: pickStr(raw.calligraphyName, def.calligraphyName),
-    fullName: pickStr(raw.fullName, def.fullName),
-    roleLabel: pickStr(raw.roleLabel, def.roleLabel),
-    parents: pickStr(raw.parents, def.parents),
-    father: pickStr(raw.father, def.father),
-    mother: pickStr(raw.mother, def.mother),
-    origin: pickAllowEmpty(raw.origin, def.origin),
-    instagramHandle: pickAllowEmpty(raw.instagramHandle, def.instagramHandle),
-    instagramUrl: pickStr(raw.instagramUrl, def.instagramUrl),
-    photo: resolvePhotoUrl(raw.photo, def.photo),
-  });
-
-  const upgradeLegacyDate = (val: unknown, fallback: string): string => {
-    if (typeof val !== 'string' || val.trim().length === 0) return fallback;
-    const t = val.trim();
-    if (t === '2027-09-12T09:00:00+08:00') return '2027-04-19T09:00:00+08:00';
-    if (t === 'Minggu, 12 September 2027') return 'Senin, 19 April 2027';
-    if (t === '12 · 09 · 2027' || t === '12 . 09 . 2027') return '19 . 04 . 2027';
-    if (t === '12 September 2027') return '19 April 2027';
-    if (t === '11 September 2027') return '18 April 2027';
-    if (t === '20270912T010000Z') return '20270419T010000Z';
-    if (t === '20270912T080000Z') return '20270419T080000Z';
-    return val;
-  };
-
-  const events: WeddingEventItem[] = Array.isArray(partial.events)
-    ? partial.events.map((item, idx) => {
-        const obj = (item || {}) as Record<string, unknown>;
-        const def = WEDDING_DATA.events[idx] || WEDDING_DATA.events[0];
-        const rawDate = typeof obj.date === 'string' ? obj.date : def.date;
-        const normalizedDate = upgradeLegacyDate(rawDate, def.date);
-        const normalizedDay =
-          rawDate === '12 September 2027'
-            ? 'Senin'
-            : rawDate === '11 September 2027'
-              ? 'Minggu'
-              : typeof obj.day === 'string'
-                ? obj.day
-                : def.day;
-        return {
-          id: pickStr(obj.id, `event-${idx + 1}`),
-          number: pickStr(obj.number, String(idx + 1).padStart(2, '0')),
-          title: pickStr(obj.title, def.title),
-          subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : def.subtitle,
-          day: normalizedDay,
-          date: normalizedDate,
-          time: typeof obj.time === 'string' ? obj.time : def.time,
-          venue: typeof obj.venue === 'string' ? obj.venue : def.venue,
-          plusCode: typeof obj.plusCode === 'string' ? obj.plusCode : def.plusCode,
-          address: typeof obj.address === 'string' ? obj.address : def.address,
-          mapsUrl: pickStr(obj.mapsUrl, def.mapsUrl),
-          buttonLabel: pickStr(obj.buttonLabel, def.buttonLabel || 'Google Maps'),
-          visible: typeof obj.visible === 'boolean' ? obj.visible : true,
-        };
-      })
-    : WEDDING_DATA.events;
-
-  const gallery: GalleryPhotoItem[] =
-    Array.isArray(partial.gallery) && partial.gallery.length > 0
-      ? partial.gallery.map((item, idx) => {
-          const obj = (item || {}) as Record<string, unknown>;
-          const def = WEDDING_DATA.gallery[idx] || WEDDING_DATA.gallery[0];
-          const aspect =
-            obj.aspect === 'tall' ||
-            obj.aspect === 'portrait' ||
-            obj.aspect === 'wide' ||
-            obj.aspect === 'square'
-              ? obj.aspect
-              : def.aspect;
-          return {
-            id: pickStr(obj.id, `g-${idx + 1}`),
-            src: resolvePhotoUrl(obj.src, def.src),
-            alt: pickStr(obj.alt, def.alt),
-            caption: pickAllowEmpty(obj.caption, def.caption),
-            aspect,
-          };
-        })
-      : WEDDING_DATA.gallery;
-
-  const loveStory: LoveStoryItem[] = Array.isArray(partial.loveStory)
-    ? partial.loveStory.map((item, idx) => {
-        const obj = (item || {}) as Record<string, unknown>;
-        const def = WEDDING_DATA.loveStory[idx] || WEDDING_DATA.loveStory[0];
-        return {
-          id: pickStr(obj.id, `story-${idx + 1}`),
-          chapter: pickStr(obj.chapter, String(idx + 1).padStart(2, '0')),
-          year:
-            typeof obj.year === 'string'
-              ? upgradeLegacyDate(obj.year, def.year)
-              : def.year,
-          title: typeof obj.title === 'string' ? obj.title : def.title,
-          photo: resolvePhotoUrl(obj.photo, def.photo),
-          videoUrl:
-            typeof obj.videoUrl === 'string'
-              ? obj.videoUrl.trim()
-              : def.videoUrl || '',
-          body: typeof obj.body === 'string' ? obj.body : def.body,
-        };
-      })
-    : WEDDING_DATA.loveStory;
-
-  const gifts: GiftAccountItem[] = Array.isArray(partial.gifts)
-    ? partial.gifts.map((item, idx) => {
-        const obj = (item || {}) as Record<string, unknown>;
-        const def = WEDDING_DATA.gifts[idx] || WEDDING_DATA.gifts[0];
-        const accNum =
-          typeof obj.accountNumber === 'string' ? obj.accountNumber : def.accountNumber;
-        return {
-          id: pickStr(obj.id, `gift-${idx + 1}`),
-          bankName: typeof obj.bankName === 'string' ? obj.bankName : def.bankName,
-          accountNumber: accNum,
-          accountDisplay:
-            typeof obj.accountDisplay === 'string' && obj.accountDisplay.trim()
-              ? obj.accountDisplay
-              : accNum.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim(),
-          accountHolder:
-            typeof obj.accountHolder === 'string' ? obj.accountHolder : def.accountHolder,
-          branch: typeof obj.branch === 'string' ? obj.branch : def.branch,
-        };
-      })
-    : WEDDING_DATA.gifts;
-
-  const coverPhoto = resolvePhotoUrl(
-    partial.coverPhotoUrl ?? partial.coverPhoto,
-    WEDDING_DATA.coverPhoto
-  );
-  const featurePhoto = resolvePhotoUrl(partial.featurePhoto, coverPhoto);
-  const closingPhoto = resolvePhotoUrl(partial.closingPhoto, coverPhoto);
-  const sectionBgPhoto = resolvePhotoUrl(
-    partial.sectionBgPhoto,
-    WEDDING_DATA.sectionBgPhoto
-  );
-  const sectionBgMode: SectionBgMode =
-    partial.sectionBgMode === 'gradient' ? 'gradient' : 'photo';
-
-  const legacyThemeStr =
-    typeof partial.luxuryTheme === 'string' ? partial.luxuryTheme : null;
-  const themeConfig = normalizeThemeConfig(rawThemeCfg, legacyThemeStr);
-  const coupleShort = pickStr(partial.coupleShort, WEDDING_DATA.coupleShort);
-
-  return {
-    luxuryTheme: themeConfig.presetId,
-    themeConfig,
-
-    coverSubtitle: pickStr(partial.coverSubtitle, WEDDING_DATA.coverSubtitle),
-    coverTopLabel: pickStr(partial.coverTopLabel, WEDDING_DATA.coverTopLabel),
-    coupleShort,
-    monogram: pickStr(partial.monogram, WEDDING_DATA.monogram),
-    coverGreetingPrefix: pickStr(
-      partial.coverGreetingPrefix,
-      WEDDING_DATA.coverGreetingPrefix
-    ),
-    coverOpenButtonText: pickStr(
-      partial.coverOpenButtonText,
-      WEDDING_DATA.coverOpenButtonText
-    ),
-    coverDisclaimer: pickAllowEmpty(
-      partial.coverDisclaimer,
-      WEDDING_DATA.coverDisclaimer
-    ),
-    heroSkipButtonText: pickStr(
-      partial.heroSkipButtonText,
-      WEDDING_DATA.heroSkipButtonText
-    ),
-    heroScrollCueText: pickStr(
-      partial.heroScrollCueText,
-      WEDDING_DATA.heroScrollCueText
-    ),
-
-    coverPhoto,
-    coverPhotoUrl: coverPhoto,
-    featurePhoto,
-    closingPhoto,
-    sectionBgPhoto,
-    sectionBgMode,
-    musicLabel:
-      typeof partial.musicLabel === 'string' &&
-      partial.musicLabel.trim().length > 0 &&
-      partial.musicLabel.trim() !== '♪ Alosi Ripolo Dua'
-        ? partial.musicLabel
-        : WEDDING_DATA.musicLabel,
-    weddingDateISO: upgradeLegacyDate(
-      partial.weddingDateISO,
-      WEDDING_DATA.weddingDateISO
-    ),
-    weddingDateDisplay: upgradeLegacyDate(
-      partial.weddingDateDisplay,
-      WEDDING_DATA.weddingDateDisplay
-    ),
-    weddingDateShort: upgradeLegacyDate(
-      partial.weddingDateShort,
-      WEDDING_DATA.weddingDateShort
-    ),
-    locationCity: pickStr(partial.locationCity, WEDDING_DATA.locationCity),
-    whatsappNumber: pickStr(partial.whatsappNumber, WEDDING_DATA.whatsappNumber),
-
-    quote: {
-      title: pickAllowEmpty(rawQuote.title, WEDDING_DATA.quote.title),
-      arabicIntro: pickAllowEmpty(
-        rawQuote.arabicIntro,
-        WEDDING_DATA.quote.arabicIntro
-      ),
-      verse: pickStr(rawQuote.verse, WEDDING_DATA.quote.verse),
-      source: pickStr(rawQuote.source, WEDDING_DATA.quote.source),
-      bugisWisdom: pickAllowEmpty(
-        rawQuote.bugisWisdom,
-        WEDDING_DATA.quote.bugisWisdom
-      ),
-    },
-
-    brideGroomSection: {
-      heading: pickStr(
-        rawBrideGroomSec.heading,
-        WEDDING_DATA.brideGroomSection.heading
-      ),
-      greeting: pickStr(
-        rawBrideGroomSec.greeting,
-        WEDDING_DATA.brideGroomSection.greeting
-      ),
-      introText: pickStr(
-        rawBrideGroomSec.introText,
-        WEDDING_DATA.brideGroomSection.introText
-      ),
-      instagramButtonLabel: pickStr(
-        rawBrideGroomSec.instagramButtonLabel,
-        WEDDING_DATA.brideGroomSection.instagramButtonLabel
-      ),
-    },
-
-    saveTheDateSection: {
-      heading: pickStr(
-        rawSaveDateSec.heading,
-        WEDDING_DATA.saveTheDateSection.heading
-      ),
-      buttonLabel: pickStr(
-        rawSaveDateSec.buttonLabel,
-        WEDDING_DATA.saveTheDateSection.buttonLabel
-      ),
-      googleCalendarLabel: pickStr(
-        rawSaveDateSec.googleCalendarLabel,
-        WEDDING_DATA.saveTheDateSection.googleCalendarLabel
-      ),
-      passedMessage: pickStr(
-        rawSaveDateSec.passedMessage,
-        WEDDING_DATA.saveTheDateSection.passedMessage
-      ),
-      wisdomNote: pickAllowEmpty(
-        rawSaveDateSec.wisdomNote,
-        WEDDING_DATA.saveTheDateSection.wisdomNote
-      ),
-    },
-
-    eventsSection: {
-      heading: pickStr(rawEventsSec.heading, WEDDING_DATA.eventsSection.heading),
-    },
-
-    gallerySection: {
-      heading: pickStr(rawGallerySec.heading, WEDDING_DATA.gallerySection.heading),
-      subtitle: pickAllowEmpty(
-        rawGallerySec.subtitle,
-        WEDDING_DATA.gallerySection.subtitle
-      ),
-    },
-
-    loveStorySection: {
-      heading: pickStr(
-        rawLoveStorySec.heading,
-        WEDDING_DATA.loveStorySection.heading
-      ),
-    },
-
-    giftSection: {
-      heading: pickStr(rawGiftSec.heading, WEDDING_DATA.giftSection.heading),
-      introNote: pickStr(rawGiftSec.introNote, WEDDING_DATA.giftSection.introNote),
-      physicalGiftHeading: pickStr(
-        rawGiftSec.physicalGiftHeading,
-        WEDDING_DATA.giftSection.physicalGiftHeading
-      ),
-      copyAccountLabel: pickStr(
-        rawGiftSec.copyAccountLabel,
-        WEDDING_DATA.giftSection.copyAccountLabel
-      ),
-      copyAddressLabel: pickStr(
-        rawGiftSec.copyAddressLabel,
-        WEDDING_DATA.giftSection.copyAddressLabel
-      ),
-    },
-
-    wishesSection: {
-      heading: pickStr(rawWishesSec.heading, WEDDING_DATA.wishesSection.heading),
-      subtitle: pickStr(
-        rawWishesSec.subtitle,
-        WEDDING_DATA.wishesSection.subtitle
-      ),
-      submitButtonLabel: pickStr(
-        rawWishesSec.submitButtonLabel,
-        WEDDING_DATA.wishesSection.submitButtonLabel
-      ),
-    },
-
-    closingPrayer: {
-      title: pickStr(rawClosingPrayer.title, WEDDING_DATA.closingPrayer.title),
-      arabic: pickStr(rawClosingPrayer.arabic, WEDDING_DATA.closingPrayer.arabic),
-      translation: pickStr(
-        rawClosingPrayer.translation,
-        WEDDING_DATA.closingPrayer.translation
-      ),
-      source: pickStr(rawClosingPrayer.source, WEDDING_DATA.closingPrayer.source),
-    },
-
-    closing: {
-      heading: pickStr(rawClosing.heading, WEDDING_DATA.closing.heading),
-      title: pickStr(rawClosing.title, WEDDING_DATA.closing.title),
-      paragraph: pickStr(rawClosing.paragraph, WEDDING_DATA.closing.paragraph),
-      coupleNames: pickStr(rawClosing.coupleNames, coupleShort),
-      familyName: pickStr(rawClosing.familyName, WEDDING_DATA.closing.familyName),
-      footerMotto: pickAllowEmpty(
-        rawClosing.footerMotto,
-        WEDDING_DATA.closing.footerMotto
-      ),
-      footerText:
-        typeof rawClosing.footerText === 'string' &&
-        rawClosing.footerText.trim().length > 0 &&
-        rawClosing.footerText.trim() !== 'Royal Bugis Digital Invitation' &&
-        rawClosing.footerText.trim() !== 'official special Kewajiban The Gang'
-          ? rawClosing.footerText
-          : WEDDING_DATA.closing.footerText,
-    },
-
-    groom: mergePerson(rawGroom, WEDDING_DATA.groom),
-    bride: mergePerson(rawBride, WEDDING_DATA.bride),
-
-    calendarEvent: {
-      title: pickStr(rawCalendar.title, WEDDING_DATA.calendarEvent.title),
-      startUtc: upgradeLegacyDate(
-        rawCalendar.startUtc,
-        WEDDING_DATA.calendarEvent.startUtc
-      ),
-      endUtc: upgradeLegacyDate(
-        rawCalendar.endUtc,
-        WEDDING_DATA.calendarEvent.endUtc
-      ),
-      location: pickStr(rawCalendar.location, WEDDING_DATA.calendarEvent.location),
-      details: pickStr(rawCalendar.details, WEDDING_DATA.calendarEvent.details),
-    },
-
-    venueName: pickStr(partial.venueName, WEDDING_DATA.venueName),
-    venueAddressFull: pickStr(
-      partial.venueAddressFull,
-      WEDDING_DATA.venueAddressFull
-    ),
-    venuePlusCode: pickStr(partial.venuePlusCode, WEDDING_DATA.venuePlusCode),
-    venueMapEmbedUrl: pickStr(
-      partial.venueMapEmbedUrl,
-      WEDDING_DATA.venueMapEmbedUrl
-    ),
-    venueMapsLink: pickStr(partial.venueMapsLink, WEDDING_DATA.venueMapsLink),
-
-    events,
-
-    liveStreaming: {
-      visible: typeof rawLive.visible === 'boolean' ? rawLive.visible : true,
-      title: pickStr(rawLive.title, WEDDING_DATA.liveStreaming.title),
-      date: upgradeLegacyDate(rawLive.date, WEDDING_DATA.liveStreaming.date),
-      time: pickStr(rawLive.time, WEDDING_DATA.liveStreaming.time),
-      platform: pickStr(rawLive.platform, WEDDING_DATA.liveStreaming.platform),
-      description: pickStr(
-        rawLive.description,
-        WEDDING_DATA.liveStreaming.description
-      ),
-      streamUrl: pickStr(rawLive.streamUrl, WEDDING_DATA.liveStreaming.streamUrl),
-      buttonLabel: pickStr(
-        rawLive.buttonLabel,
-        WEDDING_DATA.liveStreaming.buttonLabel
-      ),
-    },
-
-    preweddingVideo: {
-      title: pickStr(rawVideo.title, WEDDING_DATA.preweddingVideo.title),
-      subtitle: pickStr(rawVideo.subtitle, WEDDING_DATA.preweddingVideo.subtitle),
-      youtubeUrl: pickStr(
-        rawVideo.youtubeUrl,
-        WEDDING_DATA.preweddingVideo.youtubeUrl
-      ),
-      youtubeEmbedUrl: pickStr(
-        rawVideo.youtubeEmbedUrl,
-        WEDDING_DATA.preweddingVideo.youtubeEmbedUrl
-      ),
-      posterImage: resolvePhotoUrl(rawVideo.posterImage, coverPhoto),
-    },
-
-    gallery,
-    loveStory,
-    gifts,
-
-    physicalGiftAddress: {
-      recipient: pickStr(
-        rawPhys.recipient,
-        WEDDING_DATA.physicalGiftAddress.recipient
-      ),
-      phone: pickAllowEmpty(rawPhys.phone, WEDDING_DATA.physicalGiftAddress.phone),
-      address: pickStr(rawPhys.address, WEDDING_DATA.physicalGiftAddress.address),
-    },
-
-    waTemplates: {
-      baseUrl:
-        typeof rawWa.baseUrl === 'string'
-          ? rawWa.baseUrl
-          : WEDDING_DATA.waTemplates.baseUrl,
-      personal: pickStr(rawWa.personal, WEDDING_DATA.waTemplates.personal),
-      keluarga: pickStr(rawWa.keluarga, WEDDING_DATA.waTemplates.keluarga),
-      alumni: pickStr(rawWa.alumni, WEDDING_DATA.waTemplates.alumni),
-    },
-
-    weddingMedia: {
-      coverPhoto,
-      groomPhoto: mergePerson(rawGroom, WEDDING_DATA.groom).photo,
-      bridePhoto: mergePerson(rawBride, WEDDING_DATA.bride).photo,
-      featurePhoto,
-      closingPhoto,
-      sectionBgPhoto,
-      sectionBgMode,
-      galleryPhotos: gallery.map((g) => g.src),
-      storyPhotos: loveStory.map((s) => s.photo),
-      storyVideos: loveStory.map((s) => s.videoUrl || ''),
-      introVideoUrl:
-        typeof (partial.weddingMedia as Record<string, unknown> | undefined)
-          ?.introVideoUrl === 'string'
-          ? String(
-              (partial.weddingMedia as Record<string, unknown>).introVideoUrl
-            ).trim()
-          : typeof partial.introVideoUrl === 'string'
-            ? partial.introVideoUrl.trim()
-            : '',
-      galleryVideoUrl:
-        typeof (partial.weddingMedia as Record<string, unknown> | undefined)
-          ?.galleryVideoUrl === 'string'
-          ? String(
-              (partial.weddingMedia as Record<string, unknown>).galleryVideoUrl
-            ).trim()
-          : typeof partial.galleryVideoUrl === 'string'
-            ? partial.galleryVideoUrl.trim()
-            : '',
-    },
-  };
-}
-
-/**
- * Overlays uploaded photos stored in `pengaturan_undangan/akram_anni_media` onto WeddingData.
- */
-export function applyMediaDocToWeddingData(
-  base: WeddingData,
-  mediaPartial?: Record<string, unknown> | null
-): WeddingData {
-  if (!mediaPartial || typeof mediaPartial !== 'object') {
-    return base;
-  }
-
-  const rawMediaNested =
-    (mediaPartial.weddingMedia as Record<string, unknown> | undefined) || {};
-
-  const coverPhoto = resolvePhotoUrl(
-    mediaPartial.coverPhotoUrl ??
-      mediaPartial.coverPhoto ??
-      rawMediaNested.coverPhoto,
-    base.coverPhoto
-  );
-  const groomPhoto = resolvePhotoUrl(
-    mediaPartial.groomPhoto ?? rawMediaNested.groomPhoto,
-    base.groom.photo
-  );
-  const bridePhoto = resolvePhotoUrl(
-    mediaPartial.bridePhoto ?? rawMediaNested.bridePhoto,
-    base.bride.photo
-  );
-  const featurePhoto = resolvePhotoUrl(
-    mediaPartial.featurePhoto ?? rawMediaNested.featurePhoto,
-    base.featurePhoto || coverPhoto
-  );
-  const closingPhoto = resolvePhotoUrl(
-    mediaPartial.closingPhoto ?? rawMediaNested.closingPhoto,
-    base.closingPhoto || coverPhoto
-  );
-  const sectionBgPhoto = resolvePhotoUrl(
-    mediaPartial.sectionBgPhoto ?? rawMediaNested.sectionBgPhoto,
-    base.sectionBgPhoto || PUBLIC_MEDIA_ASSETS.bgSaoraja.primary
-  );
-  const rawBgMode = mediaPartial.sectionBgMode ?? rawMediaNested.sectionBgMode;
-  const sectionBgMode: SectionBgMode =
-    rawBgMode === 'gradient'
-      ? 'gradient'
-      : rawBgMode === 'photo'
-        ? 'photo'
-        : base.sectionBgMode || 'photo';
-
-  const posterImage = resolvePhotoUrl(mediaPartial.posterImage, coverPhoto);
-
-  const rawGalleryPhotos = Array.isArray(mediaPartial.galleryPhotos)
-    ? mediaPartial.galleryPhotos
-    : Array.isArray(rawMediaNested.galleryPhotos)
-      ? rawMediaNested.galleryPhotos
-      : null;
-
-  const gallery = rawGalleryPhotos
-    ? rawGalleryPhotos.map((srcCandidate, idx) => {
-        const existing = base.gallery[idx] || WEDDING_DATA.gallery[idx];
-        const fallback = existing?.src || WEDDING_DATA.coverPhoto;
-        return {
-          id: existing?.id || `gallery-${idx + 1}`,
-          src: resolvePhotoUrl(srcCandidate, fallback),
-          alt: existing?.alt || `Potret Galeri ${idx + 1} ${base.coupleShort}`,
-          caption: existing?.caption || `Momen Bahagia ${idx + 1}`,
-          aspect: existing?.aspect || 'portrait',
-        };
-      })
-    : base.gallery;
-
-  const rawStoryPhotos = Array.isArray(mediaPartial.loveStoryPhotos)
-    ? mediaPartial.loveStoryPhotos
-    : Array.isArray(rawMediaNested.storyPhotos)
-      ? rawMediaNested.storyPhotos
-      : [];
-
-  const rawStoryVideos = Array.isArray(mediaPartial.loveStoryVideos)
-    ? mediaPartial.loveStoryVideos
-    : Array.isArray(rawMediaNested.storyVideos)
-      ? rawMediaNested.storyVideos
-      : [];
-
-  const loveStory = base.loveStory.map((item, idx) => ({
-    ...item,
-    photo: resolvePhotoUrl(rawStoryPhotos[idx], item.photo),
-    videoUrl:
-      typeof rawStoryVideos[idx] === 'string'
-        ? rawStoryVideos[idx].trim()
-        : item.videoUrl || '',
-  }));
-
-  const introVideoUrl =
-    typeof mediaPartial.introVideoUrl === 'string'
-      ? mediaPartial.introVideoUrl.trim()
-      : typeof rawMediaNested.introVideoUrl === 'string'
-        ? rawMediaNested.introVideoUrl.trim()
-        : base.weddingMedia?.introVideoUrl || '';
-
-  const galleryVideoUrl =
-    typeof mediaPartial.galleryVideoUrl === 'string'
-      ? mediaPartial.galleryVideoUrl.trim()
-      : typeof rawMediaNested.galleryVideoUrl === 'string'
-        ? rawMediaNested.galleryVideoUrl.trim()
-        : base.weddingMedia?.galleryVideoUrl || '';
-
-  return {
-    ...base,
-    coverPhoto,
-    coverPhotoUrl: coverPhoto,
-    featurePhoto,
-    closingPhoto,
-    sectionBgPhoto,
-    sectionBgMode,
-    groom: {
-      ...base.groom,
-      photo: groomPhoto,
-    },
-    bride: {
-      ...base.bride,
-      photo: bridePhoto,
-    },
-    preweddingVideo: {
-      ...base.preweddingVideo,
-      posterImage,
-    },
-    gallery,
-    loveStory,
-    weddingMedia: {
-      coverPhoto,
-      groomPhoto,
-      bridePhoto,
-      featurePhoto,
-      closingPhoto,
-      sectionBgPhoto,
-      sectionBgMode,
-      galleryPhotos: gallery.map((g) => g.src),
-      storyPhotos: loveStory.map((s) => s.photo),
-      storyVideos: loveStory.map((s) => s.videoUrl || ''),
-      introVideoUrl,
-      galleryVideoUrl,
-    },
-  };
-}
-
-/**
- * Resolves the background CSS properties for sections using unified CSS theme custom properties.
- * When a non-maroon theme preset or custom gradient is active (and no custom photo was uploaded),
- * automatically switches to pure CSS luxury gradients so ZERO leftover maroon pixels ever appear.
- */
-export function resolveSectionBackgroundStyle(
-  config: WeddingData,
-  variant: 'saoraja' | 'tenun' | 'light-saoraja' = 'saoraja'
-): { backgroundColor: string; backgroundImage: string; isThemeGradient: boolean } {
-  const bgMode = config.sectionBgMode || 'photo';
-  const customBg = config.sectionBgPhoto?.trim();
-  const isCustomUploadedBg =
-    Boolean(customBg) &&
-    customBg !== PUBLIC_MEDIA_ASSETS.bgSaoraja.primary &&
-    customBg !== PUBLIC_MEDIA_ASSETS.bgSaoraja.fallback;
-
-  const isRoyalMaroonTheme =
-    (config.themeConfig?.presetId || config.luxuryTheme || 'royal-maroon') ===
-    'royal-maroon';
-
-  const usePureThemeGradient =
-    bgMode === 'gradient' || (!isRoyalMaroonTheme && !isCustomUploadedBg);
-
-  if (usePureThemeGradient) {
-    if (variant === 'light-saoraja') {
-      return {
-        backgroundColor: 'var(--theme-surface-card)',
-        backgroundImage:
-          'linear-gradient(180deg, var(--theme-surface-card) 0%, rgba(var(--theme-accent-2-rgb), 0.14) 50%, var(--theme-surface-card) 100%)',
-        isThemeGradient: true,
-      };
-    }
-    return {
-      backgroundColor: 'var(--theme-bg-mid)',
-      backgroundImage:
-        'repeating-linear-gradient(45deg, rgba(var(--theme-accent-1-rgb), 0.055) 0px, rgba(var(--theme-accent-1-rgb), 0.055) 1px, transparent 1px, transparent 16px), repeating-linear-gradient(-45deg, rgba(var(--theme-accent-1-rgb), 0.055) 0px, rgba(var(--theme-accent-1-rgb), 0.055) 1px, transparent 1px, transparent 16px), var(--theme-bg-gradient)',
-      isThemeGradient: true,
-    };
-  }
-
-  if (isCustomUploadedBg && customBg) {
-    return {
-      backgroundColor:
-        variant === 'light-saoraja'
-          ? 'var(--theme-surface-card)'
-          : 'var(--theme-bg-mid)',
-      backgroundImage: `url("${customBg}")`,
-      isThemeGradient: false,
-    };
-  }
-
-  if (variant === 'tenun') {
-    return {
-      backgroundColor: 'var(--theme-bg-mid)',
-      backgroundImage: buildCssBgFallback(PUBLIC_MEDIA_ASSETS.bgTenun),
-      isThemeGradient: false,
-    };
-  }
-
-  return {
-    backgroundColor:
-      variant === 'light-saoraja'
-        ? 'var(--theme-surface-card)'
-        : 'var(--theme-bg-mid)',
-    backgroundImage: buildCssBgFallback(PUBLIC_MEDIA_ASSETS.bgSaoraja),
-    isThemeGradient: false,
-  };
-}
-
-/**
- * Splits WeddingData into two clean Firestore documents:
- * 1) `textDoc` (`pengaturan_undangan/akram_anni`): Pure text, theme & configuration (zero base64 images)
- * 2) `mediaDoc` (`pengaturan_undangan/akram_anni_media`): Dedicated photo URLs & media settings
- */
-export function splitWeddingDataForFirestore(data: WeddingData): {
-  textDoc: Record<string, unknown>;
-  mediaDoc: WeddingMediaPayload;
-} {
-  const stripBase64 = (src: string, fallback: string) =>
-    src && src.startsWith('data:image/') ? fallback : src || fallback;
-
-  const cleanIntroUrl = data.weddingMedia?.introVideoUrl?.trim() || '';
-  const cleanGalleryVideoUrl = data.weddingMedia?.galleryVideoUrl?.trim() || '';
-  const safeFeaturePhoto = data.featurePhoto || data.coverPhoto;
-  const safeClosingPhoto = data.closingPhoto || data.coverPhoto;
-  const safeSectionBgPhoto =
-    data.sectionBgPhoto || PUBLIC_MEDIA_ASSETS.bgSaoraja.primary;
-  const safeSectionBgMode: SectionBgMode =
-    data.sectionBgMode === 'gradient' ? 'gradient' : 'photo';
-
-  const mediaDoc: WeddingMediaPayload = {
-    coverPhoto: data.coverPhoto,
-    groomPhoto: data.groom.photo,
-    bridePhoto: data.bride.photo,
-    featurePhoto: safeFeaturePhoto,
-    closingPhoto: safeClosingPhoto,
-    sectionBgPhoto: safeSectionBgPhoto,
-    sectionBgMode: safeSectionBgMode,
-    posterImage: data.preweddingVideo.posterImage || data.coverPhoto,
-    introVideoUrl: cleanIntroUrl,
-    galleryVideoUrl: cleanGalleryVideoUrl,
-    galleryPhotos: data.gallery.map((g) => g.src),
-    loveStoryPhotos: data.loveStory.map((s) => s.photo),
-    loveStoryVideos: data.loveStory.map((s) => s.videoUrl?.trim() || ''),
-  };
-
-  const lightweightTextData: WeddingData = {
-    ...data,
-    coverPhoto: stripBase64(data.coverPhoto, WEDDING_DATA.coverPhoto),
-    coverPhotoUrl: stripBase64(
-      data.coverPhotoUrl || data.coverPhoto,
-      WEDDING_DATA.coverPhoto
-    ),
-    featurePhoto: stripBase64(safeFeaturePhoto, WEDDING_DATA.coverPhoto),
-    closingPhoto: stripBase64(safeClosingPhoto, WEDDING_DATA.coverPhoto),
-    sectionBgPhoto: stripBase64(
-      safeSectionBgPhoto,
-      PUBLIC_MEDIA_ASSETS.bgSaoraja.primary
-    ),
-    sectionBgMode: safeSectionBgMode,
-    groom: {
-      ...data.groom,
-      photo: stripBase64(data.groom.photo, WEDDING_DATA.groom.photo),
-    },
-    bride: {
-      ...data.bride,
-      photo: stripBase64(data.bride.photo, WEDDING_DATA.bride.photo),
-    },
-    preweddingVideo: {
-      ...data.preweddingVideo,
-      posterImage: stripBase64(
-        data.preweddingVideo.posterImage,
-        WEDDING_DATA.coverPhoto
-      ),
-    },
-    gallery: data.gallery.map((g, idx) => ({
-      ...g,
-      src: stripBase64(
-        g.src,
-        WEDDING_DATA.gallery[idx]?.src || WEDDING_DATA.coverPhoto
-      ),
-    })),
-    loveStory: data.loveStory.map((s, idx) => ({
-      ...s,
-      photo: stripBase64(
-        s.photo,
-        WEDDING_DATA.loveStory[idx]?.photo || WEDDING_DATA.coverPhoto
-      ),
-      videoUrl: s.videoUrl?.trim() || '',
-    })),
-  };
-
-  return {
-    textDoc: lightweightTextData as unknown as Record<string, unknown>,
-    mediaDoc,
-  };
-}
