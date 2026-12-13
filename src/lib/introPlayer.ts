@@ -21,6 +21,17 @@ export interface IntroHandle {
   release: () => void;
 }
 
+let preparedContext: AudioContext | null = null;
+
+/**
+ * Membangun mesin suara bisa makan satu-dua detik di perangkat lemah, jadi dikerjakan sebelum
+ * tombol diketuk. Sebelum ada ketukan, browser menahannya dalam keadaan diam.
+ */
+export function prepareIntroContext() {
+  if (preparedContext || typeof AudioContext === 'undefined') return;
+  preparedContext = new AudioContext({ latencyHint: 'playback' });
+}
+
 export function playIntro(
   song: HTMLAudioElement,
   introReady: Promise<AudioBuffer>,
@@ -32,7 +43,9 @@ export function playIntro(
   const session = (navigator as { audioSession?: { type: string } }).audioSession;
   if (session) session.type = 'playback';
 
-  const ctx = new AudioContext({ latencyHint: 'playback' });
+  prepareIntroContext();
+  const ctx = preparedContext!;
+  preparedContext = null;
   const volume = song.volume;
   const gain = ctx.createGain();
   gain.gain.value = volume;
@@ -46,9 +59,16 @@ export function playIntro(
   let isReleased = false;
   let isPaused = false;
 
+  // Tamu mengetuk sebelum potongan awal siap, tetapi lagu penuh sudah berjalan: langsung dibunyikan
+  const songTimeAtTap = song.currentTime;
+  const preferRunningSong = () => {
+    if (song.currentTime > songTimeAtTap) release();
+  };
+
   const release = () => {
     if (isReleased) return;
     isReleased = true;
+    song.removeEventListener('timeupdate', preferRunningSong);
     window.clearInterval(timer);
     song.playbackRate = 1;
     song.volume = volume;
@@ -77,6 +97,7 @@ export function playIntro(
 
   const begin = (intro: AudioBuffer) => {
     if (isReleased) return;
+    song.removeEventListener('timeupdate', preferRunningSong);
     const source = ctx.createBufferSource();
     source.buffer = intro;
     source.connect(gain);
@@ -127,6 +148,7 @@ export function playIntro(
 
   // Keduanya harus dipanggil langsung di dalam ketukan agar lolos kebijakan autoplay
   song.muted = true;
+  song.addEventListener('timeupdate', preferRunningSong);
   song.play().catch(() => {});
   void ctx.resume().catch(() => {});
   introReady.then(begin).catch(release);

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Pause, Play } from 'lucide-react';
 import { useWeddingSettings } from '../context/WeddingDataContext';
 import { DEFAULT_MUSIC_SRC } from '../data/weddingData';
-import { type IntroHandle, playIntro } from '../lib/introPlayer';
+import { type IntroHandle, playIntro, prepareIntroContext } from '../lib/introPlayer';
 
 declare global {
   interface Window {
@@ -201,6 +201,11 @@ export const MusicButton = forwardRef<MusicControllerHandle, { visible?: boolean
     }, [songSrc]);
 
     useEffect(() => {
+      window.weddingIntro
+        ?.then(() => {
+          if (!introRef.current && activeSrcRef.current === DEFAULT_MUSIC_SRC) prepareIntroContext();
+        })
+        .catch(() => {});
       return () => {
         introRef.current?.release();
         introRef.current = null;
